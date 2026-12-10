@@ -1,156 +1,156 @@
 # OxidePlay
 
 [![CI](https://github.com/avgustushka/OxidePlay/actions/workflows/ci.yml/badge.svg)](https://github.com/avgustushka/OxidePlay/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/avgustushka/OxidePlay)](https://github.com/avgustushka/OxidePlay/releases/latest)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6.svg)](#requirements)
+[![Release](https://img.shields.io/github/v/release/avgustushka/OxidePlay?label=%D1%80%D0%B5%D0%BB%D0%B8%D0%B7)](https://github.com/avgustushka/OxidePlay/releases/latest)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6.svg)](#системные-требования)
 [![Rust](https://img.shields.io/badge/rust-1.80%2B-orange.svg)](https://www.rust-lang.org/)
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT)
 
-[Русская версия (README.ru.md)](README.ru.md)
+[English version (README.en.md)](README.en.md)
 
-**OxidePlay** is a native Rust peer-to-peer (P2P) low-latency game streaming host and client packed into a single Windows executable (`~20 MiB`).  
-No account registration, no central matchmaking servers, and dedicated optimizations for older/weak client PCs and fanless laptops.
-
----
-
-## Download
-
-Grab the portable Windows x86_64 archive (`oxideplay-v0.1.0-windows-x86_64.zip` + `.sha256` checksum) from the [**Latest Release**](https://github.com/avgustushka/OxidePlay/releases/latest).
-
-Extract anywhere and run `oxideplay.exe` (or `Start-OxidePlay-LowPower.bat` on integrated-GPU/weak laptops).
+**OxidePlay** — нативное приложение для P2P-стриминга игр с низкой задержкой на Rust (хост + клиент в одном `.exe` размером `~20 МБ` для Windows).  
+Без регистрации аккаунтов, без привязки к центральным серверам и со специальными оптимизациями для слабых клиентских ПК и ноутбуков.
 
 ---
 
-## Key Features
+## Скачать
 
-- **Direct P2P over QUIC (`iroh`)** with encrypted transport, NAT traversal / optional relay fallback, Room Ticket sharing, 6-digit PIN authentication (`30 s` handshake timeout + max attempts lockout), and host-side peer approval prompts.
-- **Hardware-Accelerated Video Pipeline** using **Windows Graphics Capture (WGC)**, **BT.709 BGRA -> NV12** conversion (zero-alloc capture `BufferRecycler`), **Media Foundation H.264** (`AMDh264Encoder` / `Microsoft H264 Video Decoder MFT`), and native **`wgpu` NV12 -> RGB shader rendering**.
-- **Low-Latency Audio Streaming** via **WASAPI Loopback (`cpal`)** + **Opus (`rusty-opus`, 48 kHz stereo)** over QUIC datagrams (`0x02`) with an adaptive **Jitter Buffer + Opus PLC** (Packet Loss Concealment).
-- **AIMD Adaptive Bitrate (ABR)** dynamically adjusts the live H.264 encoder target bitrate (`set_bitrate`) and issues **PLI Keyframe Requests** when packet loss or RTT spikes occur.
-- **Input & Virtual Gamepad Security**:
-  - Set 1 hardware scan-code keyboard & mouse injection (`SendInput`) with **3D Relative Mouse Lock (`Ctrl+Alt+G`)**.
-  - Physical gamepad polling (`gilrs`) forwarded to a virtual **Xbox 360 controller (`ViGEmBus`)** with an `8%` radial deadzone (up to 4 slots).
-  - Live granular permission switches (`View-Only`, `Gamepad`, `Mouse`, `Keyboard`), blocked OS shortcuts (`Ctrl+Alt+Del`), **500 ms Dead-Man Switch**, and host hardware emergency kill-switch (`Ctrl+Alt+Shift+Esc`).
-- **Obsidian Desktop GUI & Translucent Stream HUD (`egui` + `wgpu`)**:
-  - Host / Join / Settings tabs, quality presets, live peer approval & permission toggles, and adaptive `WaitUntil` render pacing.
-  - **`--low-power` / Settings "Low-Power iGPU + VSync"**: prefers integrated GPU (`LowPower`) + `Fifo` VSync with a 3-tier adapter fallback (`LowPower` -> alternate -> software).
+Готовый портативный архив для Windows x86_64 (`oxideplay-v0.1.0-windows-x86_64.zip` + `.sha256`) доступен в разделе [**Релизы**](https://github.com/avgustushka/OxidePlay/releases/latest).
+
+Распакуйте в любую папку и запустите `oxideplay.exe` (или `Start-OxidePlay-LowPower.bat` на ноутбуке со встроенной графикой).
 
 ---
 
-## Architecture Overview
+## Основные возможности
+
+- **Прямой P2P поверх QUIC (`iroh`)**: шифрованный транспорт, проброс NAT / опциональный relay, подключение по **Room Ticket + 6-значному PIN**, защита от перебора и ручное подтверждение входа на стороне хоста.
+- **Аппаратный видеотракт**: захват через **Windows Graphics Capture (WGC)**, быстрая конвертация **BT.709 BGRA -> NV12** с переиспользованием буферов (`BufferRecycler`, zero-alloc), аппаратный **Media Foundation H.264** (`AMDh264Encoder` / DXVA-декодер) и вывод через собственный **`wgpu` NV12 -> RGB шейдер**.
+- **Аудио в реальном времени**: **WASAPI Loopback (`cpal`)** -> **Opus (`rusty-opus`, 48 кГц стерео)** поверх QUIC-датаграмм с адаптивным **Jitter Buffer + Opus PLC** (маскирование потерянных пакетов).
+- **Адаптивный битрейт (AIMD ABR)** + **PLI Keyframe Recovery**: мгновенно подстраивает битрейт H.264-энкодера (`set_bitrate`) при потере пакетов или росте RTT.
+- **Безопасный ввод и геймпады**:
+  - Эмуляция клавиатуры и мыши по аппаратным Scan Code (Set 1) с режимом **3D Relative Mouse Lock (`Ctrl+Alt+G`)**.
+  - Проброс физического геймпада (`gilrs`) в виртуальный **Xbox 360 (`ViGEmBus`)** с радиальной мёртвой зоной `8%` (до 4 слотов).
+  - Живые переключатели прав (`View-Only`, `Gamepad`, `Mouse`, `Keyboard`), фильтр системных комбинаций (`Ctrl+Alt+Del`), **500 ms Dead-Man Switch** и аппаратный kill-switch хоста (`Ctrl+Alt+Shift+Esc`).
+- **Тёмный десктопный GUI и HUD-оверлей (`egui` + `wgpu`)**:
+  - Вкладки `Host` / `Join` / `Settings`, пресеты качества, панель одобрения клиента и адаптивный рендер-цикл `ControlFlow::WaitUntil`.
+  - Режим **`--low-power` / `Low-Power iGPU + VSync`**: отдаёт приоритет встроенной графике (`LowPower`) и `Fifo` VSync с 3-ступенчатым fallback до программного адаптера.
+
+---
+
+## Архитектура
 
 ```mermaid
 flowchart LR
-  subgraph Host["Host PC (Windows 10/11)"]
-    WGC["WGC Capture + BufferRecycler"] --> CSC["BT.709 BGRA->NV12"] --> ENC["MF HW H.264 Encoder"]
-    WASAPI["WASAPI Loopback"] --> OPUS_E["Opus Encoder (48k Stereo)"]
+  subgraph Host["ПК Хоста (Windows 10/11)"]
+    WGC["Захват WGC + BufferRecycler"] --> CSC["BT.709 BGRA->NV12"] --> ENC["MF HW H.264 Энкодер"]
+    WASAPI["WASAPI Loopback"] --> OPUS_E["Opus Энкодер (48k Stereo)"]
     INJ["Win32 SendInput + ViGEmBus + Dead-Man Switch"]
   end
 
-  subgraph Net["P2P Transport (iroh QUIC)"]
-    DGRAM["Unreliable Datagrams (0x01 Video / 0x02 Audio)"]
-    CTRL["Reliable Control Stream (PIN Auth, Input, PLI, ABR Hint)"]
+  subgraph Net["P2P Транспорт (iroh QUIC)"]
+    DGRAM["Датаграммы (0x01 Видео / 0x02 Аудио)"]
+    CTRL["Надёжный канал (PIN Auth, Ввод, PLI, ABR Hint)"]
   end
 
-  subgraph Client["Client PC"]
-    REASM["FrameReassembler + AIMD ABR"] --> DEC["MF DXVA H.264 Decoder"] --> WGPU["wgpu NV12 Shader + egui HUD"]
-    JB["AudioJitterBuffer + Opus PLC"] --> SPK["Audio Playback"]
-    HID["Keyboard / Mouse / gilrs Gamepad"]
+  subgraph Client["ПК Клиента"]
+    REASM["FrameReassembler + AIMD ABR"] --> DEC["MF DXVA H.264 Декодер"] --> WGPU["wgpu NV12 Шейдер + egui HUD"]
+    JB["AudioJitterBuffer + Opus PLC"] --> SPK["Воспроизведение аудио"]
+    HID["Клавиатура / Мышь / Геймпад gilrs"]
   end
 
   ENC --> DGRAM --> REASM
   OPUS_E --> DGRAM --> JB
   HID --> CTRL --> INJ
-  REASM -. PLI / BitrateHint .-> CTRL -. Adjust Bitrate / IDR .-> ENC
+  REASM -. PLI / BitrateHint .-> CTRL -. Подстройка битрейта / IDR .-> ENC
 ```
 
 ---
 
-## Requirements
+## Системные требования
 
-- **OS:** Windows 10 / Windows 11 (`x86_64`)
-- **GPU / Video:** Any DirectX 11 / 12 / Vulkan GPU with Windows Media Foundation H.264 support (or software fallback)
-- **Virtual Gamepad (Host only, optional):** [ViGEmBus Driver](https://github.com/nefarius/ViGEmBus/releases) if forwarding physical gamepads from the client
+- **ОС:** Windows 10 / Windows 11 (`x86_64`)
+- **GPU:** Любая видеокарта (или встройка) с поддержкой DirectX 11 / 12 / Vulkan и системного Media Foundation H.264
+- **Геймпад на хосте (опционально):** драйвер [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases), если клиент передаёт ввод с геймпада
 
-> **Note:** `oxideplay.exe` keeps the Windows console subsystem attached so both the Desktop GUI (`oxideplay.exe`) and all headless CLI subcommands run from the same single binary.
+> **Примечание:** В текущей сборке `oxideplay.exe` сохраняет консольную подсистему, поэтому из одного бинарника работает и двойной клик (запуск десктопного GUI), и все CLI-подкоманды (`host`, `client`, `p2p-benchmark`).
 
 ---
 
-## Quick Start
+## Быстрый старт
 
-### 1. Desktop GUI (Recommended)
-Double-click `oxideplay.exe` or run:
+### 1. Графический интерфейс (GUI)
+Запустите `oxideplay.exe` двойным кликом или из терминала:
 
 ```powershell
 .\oxideplay.exe
 ```
 
-For weak or fanless client laptops (or use `Start-OxidePlay-LowPower.bat` from the release zip):
+Для слабых ноутбуков со встройкой (или используйте `Start-OxidePlay-LowPower.bat` из архива релиза):
 
 ```powershell
 .\oxideplay.exe gui --low-power
 ```
 
-- **Host tab:** Pick monitor, preset (`720p60` / `1080p60` / etc.), PIN (optional), and default peer permissions -> click **Start Hosting** -> share the **Room Ticket** and **6-digit PIN**.
-- **Join tab:** Paste the **Room Ticket** and **PIN** -> click **Connect**.
+- **На хосте (вкладка Host):** выберите монитор, пресет качества, при желании PIN и права ввода -> нажмите **Start Hosting** -> передайте другу **Room Ticket** и **6-значный PIN**.
+- **На клиенте (вкладка Join):** вставьте **Room Ticket** и **PIN** -> нажмите **Connect**.
 
-### 2. Controls & Hotkeys During Stream
+### 2. Горячие клавиши во время стрима
 
-| Shortcut | Action |
+| Комбинация | Действие |
 |---|---|
-| `F3` or `Ctrl+Alt+O` | Expand / collapse stream telemetry HUD (also has **Keyframe (PLI)** button) |
-| `Shift+F3` | Show / hide HUD completely |
-| `Ctrl+Alt+G` | Toggle 3D Relative Mouse Lock (`ClipCursor` + relative deltas) |
-| `Esc` | Close standalone stream window (when mouse lock is off) |
-| `Ctrl+Alt+Shift+Esc` | Host emergency kill-switch (disconnects peer & releases all held inputs) |
+| `F3` или `Ctrl+Alt+O` | Свернуть / развернуть HUD-телеметрию (внутри есть кнопка **Keyframe (PLI)**) |
+| `Shift+F3` | Полностью скрыть / показать HUD |
+| `Ctrl+Alt+G` | Включить / выключить **3D Mouse Lock** (захват курсора для 3D-игр) |
+| `Esc` | Закрыть отдельное окно стрима (когда Mouse Lock выключен) |
+| `Ctrl+Alt+Shift+Esc` | Экстренный kill-switch на хосте (разрыв сессии и сброс всех зажатых клавиш) |
 
 ---
 
-## CLI Reference
+## Справочник CLI
 
 ```text
 oxideplay.exe [COMMAND]
 ```
 
-- **`gui`** — Launch desktop GUI (`--low-power`).
-- **`host`** — Headless P2P host:
-  `--fps <60> --bitrate <8000000> [--width <W> --height <H>] --monitor <0> [--pin <6DIGITS>] [--relay <URL>] [--local-only] [--view-only] [--pad-only] [--auto-accept] [--no-audio] [--audio-bitrate <96000>]`
-- **`client`** — Connect via CLI (`--benchmark <SECS>` runs headlessly):
-  `--ticket <TICKET> --pin <PIN> [--name OxideClient] [--relay <URL>] [--local-only] [--benchmark <SECS>] [--no-audio] [--no-gamepad] [--no-abr] [--low-power]`
-- **`p2p-benchmark`** — Localhost E2E QUIC + WGC + H.264 + Opus benchmark with optional loss simulator:
+- **`gui`** — запуск десктопного окна (`--low-power`).
+- **`host`** — консольный хост:
+  `--fps <60> --bitrate <8000000> [--width <W> --height <H>] --monitor <0> [--pin <6_ЦИФР>] [--relay <URL>] [--local-only] [--view-only] [--pad-only] [--auto-accept] [--no-audio] [--audio-bitrate <96000>]`
+- **`client`** — подключение из CLI (`--benchmark <СЕК>` без окна):
+  `--ticket <TICKET> --pin <PIN> [--name OxideClient] [--relay <URL>] [--local-only] [--benchmark <СЕК>] [--no-audio] [--no-gamepad] [--no-abr] [--low-power]`
+- **`p2p-benchmark`** — локальный сквозной P2P QUIC бенчмарк (с поддержкой симулятора потерь):
   `[--seconds 5] [--fps 60] [--bitrate 8000000] [--width 1280] [--height 720] [--monitor 0] [--no-audio] [--sim-loss <0.0..50.0>]`
-- **`loopback`** — Local capture -> encode -> decode -> display test:
-  `[--benchmark <SECS>] [--fps 60] [--bitrate 12000000] [--width <W> --height <H>] [--monitor 0] [--low-power]`
+- **`loopback`** — локальная проверка захват -> кодек -> рендер:
+  `[--benchmark <СЕК>] [--fps 60] [--bitrate 12000000] [--width <W> --height <H>] [--monitor 0] [--low-power]`
 
 ---
 
-## Workspace Crates
+## Структура workspace
 
 ```text
 crates/
-├── oxideplay-proto   # Wire protocol, frame chunking/reassembly, AIMD ABR, NetImpairment simulator
-├── oxideplay-net     # iroh QUIC P2P endpoint, tickets, PIN auth, datagram/control transport
-├── oxideplay-capture # Windows Graphics Capture (WGC), monitor enumeration, BufferRecycler + FrameMailbox
-├── oxideplay-codec   # BT.709 BGRA->NV12, Media Foundation HW H.264 encoder & decoder
-├── oxideplay-audio   # WASAPI loopback capture, Opus encode/decode/PLC, adaptive jitter buffer
-├── oxideplay-input   # Win32 SendInput, Scancode map, ViGEmBus gamepad, Dead-Man Switch & kill-switch
-└── oxideplay-app     # egui + wgpu desktop GUI, NV12 shader renderer, HUD, session orchestrator & CLI
+├── oxideplay-proto   # Протокол, фрагментация/сборка кадров, AIMD ABR, симулятор потерь NetImpairment
+├── oxideplay-net     # iroh QUIC P2P, тикеты, PIN-аутентификация, мультиплексирование видео/аудио
+├── oxideplay-capture # Захват экрана WGC, список мониторов, BufferRecycler + FrameMailbox
+├── oxideplay-codec   # BT.709 BGRA->NV12, аппаратный H.264 Media Foundation энкодер и декодер
+├── oxideplay-audio   # WASAPI Loopback, Opus-кодек + PLC, адаптивный джиттер-буфер
+├── oxideplay-input   # Win32 SendInput, Scan Code карта, ViGEmBus геймпад, Dead-Man Switch, kill-switch
+└── oxideplay-app     # Desktop GUI и HUD (egui + wgpu), NV12-рендерер, оркестрация сессий и CLI
 ```
 
-### Verified Local Benchmark (`1280x720 @ 60 FPS`, `8 Mbps`, Hardware AMD H.264 + DXVA)
+### Замеры E2E-бенчмарка (`1280x720 @ 60 FPS`, `8 Mbps`, HW AMD H.264 + DXVA)
 
-| Metric | Clean (`0%` loss) | Stress (`--sim-loss 5.0`) |
+| Метрика | Чистая сеть (`0%` потерь) | Стресс-тест (`--sim-loss 5.0`) |
 |---|---|---|
-| Avg FPS | `59.75` (`292` frames, `0` dropped) | `58.61` (ABR stepped `8000 -> 1428 kbps`) |
-| Decode Latency | `avg 1.63 ms` / `p95 1.91 ms` | `avg 1.73 ms` / `p95 1.95 ms` |
+| Средний FPS | `59.75` (`292` кадра, `0` потерь) | `58.61` (ABR снизил `8000 -> 1428 kbps`) |
+| Время декода | `avg 1.63 ms` / `p95 1.91 ms` | `avg 1.73 ms` / `p95 1.95 ms` |
 | QUIC RTT | `avg 4.27 ms` | `avg 7.31 ms` |
-| Audio (`Opus 96k`) | `245/245` played, `0` underruns | `229` played, `10` PLC, `0` underruns |
+| Аудио (`Opus 96k`) | `245/245` воспроизведено, `0` underruns | `229` воспроизведено, `10` PLC, `0` underruns |
 
 ---
 
-## Building from Source & Packaging
+## Сборка из исходников и упаковка
 
-Requires Rust `1.80+` (`x86_64-pc-windows-gnu` or `x86_64-pc-windows-msvc`).
+Требуется Rust `1.80+` (`x86_64-pc-windows-gnu` или `x86_64-pc-windows-msvc`).
 
 ```powershell
 cargo clippy --workspace --all-targets -- -D warnings
@@ -159,10 +159,10 @@ cargo build --release
 powershell -ExecutionPolicy Bypass -File .\scripts\package-release.ps1 -SkipBuild
 ```
 
-Packaged archives are written to `dist/oxideplay-v0.1.0-windows-x86_64.zip` alongside a `.sha256` checksum.
+Готовый портативный архив и контрольная сумма создаются в `dist/oxideplay-v0.1.0-windows-x86_64.zip` и `.sha256`.
 
 ---
 
-## License
+## Лицензия
 
-Dual-licensed under [MIT](LICENSE-MIT) OR [Apache-2.0](LICENSE-APACHE).
+Двойная лицензия: [MIT](LICENSE-MIT) или [Apache-2.0](LICENSE-APACHE).

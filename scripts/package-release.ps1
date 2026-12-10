@@ -46,7 +46,7 @@ try {
 
     Copy-Item $ExePath (Join-Path $StageDir "oxideplay.exe")
     Copy-Item (Join-Path $RepoRoot "README.md") (Join-Path $StageDir "README.md")
-    Copy-Item (Join-Path $RepoRoot "README.ru.md") (Join-Path $StageDir "README.ru.md")
+    Copy-Item (Join-Path $RepoRoot "README.en.md") (Join-Path $StageDir "README.en.md")
     Copy-Item (Join-Path $RepoRoot "LICENSE-MIT") (Join-Path $StageDir "LICENSE-MIT")
     Copy-Item (Join-Path $RepoRoot "LICENSE-APACHE") (Join-Path $StageDir "LICENSE-APACHE")
 
