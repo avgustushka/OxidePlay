@@ -4,6 +4,19 @@ use crate::renderer::WindowTelemetry;
 use crate::theme::{
     self, ACCENT_HOVER, DANGER, SUCCESS, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY, WARNING,
 };
+use oxideplay_proto::InputPermissions;
+
+/// Returns a concise localized Russian label for a client's active input permissions.
+pub fn permissions_label_ru(perms: InputPermissions) -> &'static str {
+    match (perms.allow_keyboard, perms.allow_mouse, perms.allow_gamepad) {
+        (false, false, false) => "Только просмотр",
+        (true, true, false) => "Клав+Мышь",
+        (true, true, true) => "Клав+Мышь+Пад",
+        (true, false, _) => "Только клав.",
+        (false, true, _) => "Только мышь",
+        (false, false, true) => "Только геймпад",
+    }
+}
 
 /// Built-in Host encoding presets tailored for weak client PCs up to Gigabit LAN.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,8 +44,8 @@ pub struct PresetSpec {
 pub const QUALITY_PRESETS: [PresetSpec; 4] = [
     PresetSpec {
         kind: QualityPreset::WeakPc,
-        title: "Weak PC",
-        subtitle: "720p60 • 4 Mbps",
+        title: "Слабый ПК",
+        subtitle: "720p60 • 4 Мбит/с",
         width: Some(1280),
         height: Some(720),
         fps: 60,
@@ -41,8 +54,8 @@ pub const QUALITY_PRESETS: [PresetSpec; 4] = [
     },
     PresetSpec {
         kind: QualityPreset::Balanced,
-        title: "Balanced",
-        subtitle: "720p60 • 8 Mbps",
+        title: "Сбалансированный",
+        subtitle: "720p60 • 8 Мбит/с",
         width: Some(1280),
         height: Some(720),
         fps: 60,
@@ -51,8 +64,8 @@ pub const QUALITY_PRESETS: [PresetSpec; 4] = [
     },
     PresetSpec {
         kind: QualityPreset::Crisp1080p,
-        title: "Crisp 1080p",
-        subtitle: "1080p60 • 15 Mbps",
+        title: "Чёткий 1080p",
+        subtitle: "1080p60 • 15 Мбит/с",
         width: Some(1920),
         height: Some(1080),
         fps: 60,
@@ -61,8 +74,8 @@ pub const QUALITY_PRESETS: [PresetSpec; 4] = [
     },
     PresetSpec {
         kind: QualityPreset::UltraLan,
-        title: "Ultra LAN",
-        subtitle: "Native60 • 25 Mbps",
+        title: "Ультра LAN",
+        subtitle: "Родное 60 • 25 Мбит/с",
         width: None,
         height: None,
         fps: 60,
@@ -140,34 +153,34 @@ pub fn render_hud_overlay(
                     );
                     if let Some(rtt) = tel.rtt_ms {
                         ui.label(
-                            egui::RichText::new(format!("{:.0}ms", rtt))
+                            egui::RichText::new(format!("{:.0} мс", rtt))
                                 .color(health_color)
                                 .monospace()
                                 .size(12.5),
                         );
                     }
                     ui.label(
-                        egui::RichText::new(format!("{:.1} Mbps", tel.stats.bitrate_kbps / 1000.0))
+                        egui::RichText::new(format!("{:.1} Мбит/с", tel.stats.bitrate_kbps / 1000.0))
                             .color(TEXT_SECONDARY)
                             .monospace()
                             .size(12.5),
                     );
                     if tel.audio_enabled {
                         ui.label(
-                            egui::RichText::new(format!("Opus {:.0}k", tel.audio_bitrate_kbps))
+                            egui::RichText::new(format!("Opus {:.0}к", tel.audio_bitrate_kbps))
                                 .color(TEXT_MUTED)
                                 .monospace()
                                 .size(12.0),
                         );
                     }
                     ui.label(
-                        egui::RichText::new(format!("[{}]", tel.permissions.short_label()))
+                        egui::RichText::new(format!("[{}]", permissions_label_ru(tel.permissions)))
                             .color(ACCENT_HOVER)
                             .size(12.0),
                     );
                     if mouse_locked {
                         ui.label(
-                            egui::RichText::new("3D LOCK")
+                            egui::RichText::new("3D ЗАХВАТ")
                                 .color(WARNING)
                                 .strong()
                                 .size(12.0),
@@ -194,7 +207,7 @@ pub fn render_hud_overlay(
                         .num_columns(2)
                         .spacing([18.0, 4.0])
                         .show(ui, |ui| {
-                            ui.label(egui::RichText::new("Mode").color(TEXT_MUTED).size(12.0));
+                            ui.label(egui::RichText::new("Режим").color(TEXT_MUTED).size(12.0));
                             ui.label(
                                 egui::RichText::new(&tel.mode_label)
                                     .color(TEXT_PRIMARY)
@@ -202,7 +215,7 @@ pub fn render_hud_overlay(
                             );
                             ui.end_row();
 
-                            ui.label(egui::RichText::new("Video").color(TEXT_MUTED).size(12.0));
+                            ui.label(egui::RichText::new("Видео").color(TEXT_MUTED).size(12.0));
                             ui.label(
                                 egui::RichText::new(format!(
                                     "{}x{} | {}",
@@ -214,10 +227,10 @@ pub fn render_hud_overlay(
                             );
                             ui.end_row();
 
-                            ui.label(egui::RichText::new("Decode").color(TEXT_MUTED).size(12.0));
+                            ui.label(egui::RichText::new("Декод").color(TEXT_MUTED).size(12.0));
                             ui.label(
                                 egui::RichText::new(format!(
-                                    "avg {:.2} ms | p95 {:.2} ms | PLI {}",
+                                    "ср. {:.2} мс | p95 {:.2} мс | PLI {}",
                                     tel.stats.decode.avg, tel.stats.decode.p95, tel.pli_requests
                                 ))
                                 .color(TEXT_PRIMARY)
@@ -227,10 +240,10 @@ pub fn render_hud_overlay(
                             ui.end_row();
 
                             if tel.audio_enabled {
-                                ui.label(egui::RichText::new("Audio").color(TEXT_MUTED).size(12.0));
+                                ui.label(egui::RichText::new("Аудио").color(TEXT_MUTED).size(12.0));
                                 ui.label(
                                     egui::RichText::new(format!(
-                                        "{:.1} kbps | PLC {} | Underrun {}",
+                                        "{:.1} кбит/с | PLC {} | Потери буфера {}",
                                         tel.audio_bitrate_kbps, tel.audio_plc, tel.audio_underruns
                                     ))
                                     .color(TEXT_PRIMARY)
@@ -244,7 +257,7 @@ pub fn render_hud_overlay(
                                 ui.label(egui::RichText::new("ABR").color(TEXT_MUTED).size(12.0));
                                 ui.label(
                                     egui::RichText::new(format!(
-                                        "{:.1} Mbps (down {}, up {})",
+                                        "{:.1} Мбит/с (вниз {}, вверх {})",
                                         target_bps as f64 / 1_000_000.0,
                                         tel.abr_decreases,
                                         tel.abr_increases
@@ -261,23 +274,23 @@ pub fn render_hud_overlay(
                         ui.add_space(6.0);
                         ui.horizontal(|ui| {
                             if tel.permissions.allow_mouse
-                                && theme::secondary_button(ui, "3D Lock (Ctrl+Alt+G)").clicked()
+                                && theme::secondary_button(ui, "3D захват (Ctrl+Alt+G)").clicked()
                             {
                                 action = HudAction::ToggleMouseLock;
                             }
                             if tel.rtt_ms.is_some()
-                                && theme::secondary_button(ui, "Keyframe").clicked()
+                                && theme::secondary_button(ui, "Ключевой кадр").clicked()
                             {
                                 action = HudAction::ForceKeyframe;
                             }
-                            if theme::danger_button(ui, "Disconnect").clicked() {
+                            if theme::danger_button(ui, "Отключиться").clicked() {
                                 action = HudAction::Disconnect;
                             }
                         });
                     } else {
                         ui.add_space(4.0);
                         ui.label(
-                            egui::RichText::new("Press Ctrl+Alt+G to unlock cursor for HUD actions")
+                            egui::RichText::new("Нажмите Ctrl+Alt+G, чтобы освободить курсор для кнопок HUD")
                                 .color(WARNING)
                                 .size(11.5),
                         );
@@ -321,7 +334,7 @@ mod tests {
         theme::apply_oxideplay_theme(&ctx);
 
         let tel = WindowTelemetry {
-            mode_label: "P2P Client".to_string(),
+            mode_label: "P2P Клиент".to_string(),
             codec_label: "Microsoft H264 Video Decoder MFT".to_string(),
             stats: StatsSnapshot {
                 fps: 60.0,

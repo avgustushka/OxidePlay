@@ -168,13 +168,13 @@ fn prompt_host_approval(
     default_perms: InputPermissions,
     view_only_cap: bool,
 ) -> Option<InputPermissions> {
-    println!("\n[OxidePlay] Peer \"{client_name}\" passed PIN authentication.");
+    println!("\n[OxidePlay] Клиент \"{client_name}\" прошёл проверку PIN.");
     if view_only_cap {
-        print!("Accept connection? [v = View-Only (default), n = Reject]: ");
+        print!("Принять подключение? [v = Только просмотр (по умолч.), n = Отклонить]: ");
     } else if default_perms == pad_only_permissions() {
-        print!("Accept connection? [p = Pad-Only (default), y = KB+Mouse+Pad, v = View-Only, n = Reject]: ");
+        print!("Принять подключение? [p = Только геймпад (по умолч.), y = Клав+Мышь+Пад, v = Просмотр, n = Отклонить]: ");
     } else {
-        print!("Accept connection? [y = KB+Mouse+Pad (default), k = KB+Mouse, p = Pad-Only, v = View-Only, n = Reject]: ");
+        print!("Принять подключение? [y = Клав+Мышь+Пад (по умолч.), k = Клав+Мышь, p = Только геймпад, v = Просмотр, n = Отклонить]: ");
     }
     let _ = io::stdout().flush();
 
@@ -182,29 +182,29 @@ fn prompt_host_approval(
     if io::stdin().read_line(&mut line).is_err() {
         return None;
     }
-    let choice = line.trim().to_ascii_lowercase();
+    let choice = line.trim().to_lowercase();
     match choice.as_str() {
         "" => Some(if view_only_cap {
             InputPermissions::view_only()
         } else {
             default_perms
         }),
-        "y" | "yes" => Some(if view_only_cap {
+        "y" | "yes" | "д" | "да" => Some(if view_only_cap {
             InputPermissions::view_only()
         } else {
             InputPermissions::all()
         }),
-        "k" | "km" => Some(if view_only_cap {
+        "k" | "km" | "к" => Some(if view_only_cap {
             InputPermissions::view_only()
         } else {
             InputPermissions::keyboard_mouse()
         }),
-        "p" | "pad" => Some(if view_only_cap {
+        "p" | "pad" | "п" => Some(if view_only_cap {
             InputPermissions::view_only()
         } else {
             pad_only_permissions()
         }),
-        "v" | "view" => Some(InputPermissions::view_only()),
+        "v" | "view" | "м" => Some(InputPermissions::view_only()),
         _ => None,
     }
 }
@@ -266,9 +266,9 @@ pub fn run_host(opts: HostOptions) -> Result<()> {
     };
     let audio_cfg = build_audio_config(opts.audio_enabled, opts.audio_bitrate);
 
-    println!("\n=== OxidePlay Host Ready ===");
+    println!("\n=== OxidePlay Хост готов ===");
     println!(
-        "Stream   : {}x{} @ {} FPS ({:.2} Mbps)",
+        "Поток    : {}x{} @ {} FPS ({:.2} Мбит/с)",
         enc_w,
         enc_h,
         opts.fps,
@@ -276,20 +276,24 @@ pub fn run_host(opts: HostOptions) -> Result<()> {
     );
     if audio_cfg.enabled {
         println!(
-            "Audio    : Opus {} Hz {}ch ({:.0} kbps, {} ms)",
+            "Аудио    : Opus {} Гц {} кан. ({:.0} кбит/с, {} мс)",
             audio_cfg.sample_rate,
             audio_cfg.channels,
             audio_cfg.bitrate_bps as f64 / 1000.0,
             audio_cfg.frame_ms
         );
     } else {
-        println!("Audio    : Disabled");
+        println!("Аудио    : Отключено");
     }
-    println!("Input    : {} (auto_accept={})", default_perms.short_label(), opts.auto_accept);
-    println!("KillKey  : Ctrl+Alt+Shift+Esc (instant disconnect + release all)");
+    println!(
+        "Ввод     : {} (авто-приём={})",
+        crate::ui::permissions_label_ru(default_perms),
+        opts.auto_accept
+    );
+    println!("KillKey  : Ctrl+Alt+Shift+Esc (мгновенный разрыв + сброс ввода)");
     println!("PIN      : {}", format_pin(&pin));
-    println!("Ticket   : {ticket}");
-    println!("Press Ctrl+C to stop hosting.\n");
+    println!("Тикет    : {ticket}");
+    println!("Нажмите Ctrl+C, чтобы остановить хост.\n");
 
     let running = Arc::new(AtomicBool::new(true));
     let capture_mailbox = capturer.mailbox();
@@ -394,8 +398,8 @@ pub fn run_client(opts: ClientOptions) -> Result<()> {
     let permissions = session.permissions;
     let render_mailbox: FrameMailbox<Nv12Frame> = FrameMailbox::new();
     let telemetry = Arc::new(Mutex::new(WindowTelemetry {
-        mode_label: "P2P Client".to_string(),
-        codec_label: "Connecting...".to_string(),
+        mode_label: "P2P Клиент".to_string(),
+        codec_label: "Подключение...".to_string(),
         stats: StatsSnapshot::default(),
         rtt_ms: Some(0.0),
         pli_requests: 0,
@@ -1837,7 +1841,7 @@ fn run_gui_host_worker(
 
             let (ptx, prx) = mpsc::unbounded_channel::<InputPermissions>();
             let session_flag = Arc::new(AtomicBool::new(true));
-            let enc_label_slot = Arc::new(Mutex::new("Hardware H.264".to_string()));
+            let enc_label_slot = Arc::new(Mutex::new("Аппаратный H.264".to_string()));
             if let Ok(mut g) = perm_tx_slot.lock() {
                 *g = Some(ptx);
             }
@@ -1848,7 +1852,7 @@ fn run_gui_host_worker(
                 st.state = HostGuiState::Streaming {
                     client_name: session.client_name.clone(),
                     permissions: session.permissions,
-                    encoder_label: "Initializing...".to_string(),
+                    encoder_label: "Инициализация...".to_string(),
                 };
             }
 
@@ -2054,8 +2058,8 @@ fn connect_client_for_gui(
     let permissions = session.permissions;
     let render_mailbox: FrameMailbox<Nv12Frame> = FrameMailbox::new();
     let telemetry = Arc::new(Mutex::new(WindowTelemetry {
-        mode_label: "P2P Client".to_string(),
-        codec_label: "Connecting...".to_string(),
+        mode_label: "P2P Клиент".to_string(),
+        codec_label: "Подключение...".to_string(),
         stats: StatsSnapshot::default(),
         rtt_ms: Some(0.0),
         pli_requests: 0,

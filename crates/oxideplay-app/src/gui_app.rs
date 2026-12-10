@@ -93,7 +93,7 @@ impl LauncherState {
             auto_accept: false,
             custom_pin: String::new(),
 
-            join_name: "OxidePlayer".to_string(),
+            join_name: "Игрок".to_string(),
             join_ticket: String::new(),
             join_pin: String::new(),
             join_audio: true,
@@ -183,18 +183,18 @@ impl LauncherState {
         let ticket = self.join_ticket.trim().to_string();
         let pin = self.join_pin.trim().to_string();
         if ticket.is_empty() {
-            self.join_error = Some("Enter a Host Room Ticket first.".to_string());
+            self.join_error = Some("Сначала вставьте Room Ticket хоста.".to_string());
             return;
         }
         if pin.len() != 6 || !pin.chars().all(|c| c.is_ascii_digit()) {
-            self.join_error = Some("PIN must be exactly 6 digits.".to_string());
+            self.join_error = Some("PIN должен состоять ровно из 6 цифр.".to_string());
             return;
         }
 
         let (relay, local_only) = self.resolved_relay();
         self.join_error = None;
         let name = if self.join_name.trim().is_empty() {
-            "OxideClient".to_string()
+            "Игрок".to_string()
         } else {
             self.join_name.trim().to_string()
         };
@@ -247,9 +247,11 @@ impl LauncherState {
                             );
                         });
                         ui.label(
-                            egui::RichText::new("Low-Latency Hardware H.264 + Opus QUIC Streaming")
-                                .color(TEXT_MUTED)
-                                .size(11.5),
+                            egui::RichText::new(
+                                "Низкозадержечный P2P-стриминг H.264 + Opus поверх QUIC",
+                            )
+                            .color(TEXT_MUTED)
+                            .size(11.5),
                         );
                     });
 
@@ -257,24 +259,24 @@ impl LauncherState {
                         if let Some(ref st) = host_status {
                             match &st.state {
                                 HostGuiState::Streaming { .. } => {
-                                    theme::status_badge(ui, "HOSTING LIVE", SUCCESS);
+                                    theme::status_badge(ui, "СТРИМ ИДЁТ", SUCCESS);
                                 }
                                 HostGuiState::PendingApproval { .. } => {
-                                    theme::status_badge(ui, "APPROVAL NEEDED", WARNING);
+                                    theme::status_badge(ui, "НУЖНО ОДОБРЕНИЕ", WARNING);
                                 }
                                 HostGuiState::WaitingForPeer | HostGuiState::Starting => {
-                                    theme::status_badge(ui, "HOST READY", ACCENT_PRIMARY);
+                                    theme::status_badge(ui, "ХОСТ ГОТОВ", ACCENT_PRIMARY);
                                 }
                                 HostGuiState::Error(_) => {
-                                    theme::status_badge(ui, "HOST ERROR", DANGER);
+                                    theme::status_badge(ui, "ОШИБКА ХОСТА", DANGER);
                                 }
                                 HostGuiState::Stopped => {}
                             }
                         }
 
-                        nav_pill(ui, &mut self.active_tab, GuiTab::Settings, "Settings");
-                        nav_pill(ui, &mut self.active_tab, GuiTab::Join, "Join Stream");
-                        nav_pill(ui, &mut self.active_tab, GuiTab::Host, "Host Stream");
+                        nav_pill(ui, &mut self.active_tab, GuiTab::Settings, "Настройки");
+                        nav_pill(ui, &mut self.active_tab, GuiTab::Join, "Подключиться");
+                        nav_pill(ui, &mut self.active_tab, GuiTab::Host, "Хост");
                     });
                 });
             });
@@ -308,13 +310,14 @@ impl LauncherState {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.label(
-                    egui::RichText::new("Host Configuration")
+                    egui::RichText::new("Настройки хоста")
                         .color(TEXT_PRIMARY)
                         .strong()
                         .size(16.0),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if !is_hosting && theme::secondary_button(ui, "Refresh Monitors").clicked() {
+                    if !is_hosting && theme::secondary_button(ui, "Обновить экраны").clicked()
+                    {
                         self.monitors = list_monitors();
                         if self.selected_monitor >= self.monitors.len() {
                             self.selected_monitor = 0;
@@ -327,12 +330,12 @@ impl LauncherState {
             ui.add_enabled_ui(!is_hosting, |ui| {
                 // Monitor Picker
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("Display").color(TEXT_SECONDARY));
+                    ui.label(egui::RichText::new("Монитор").color(TEXT_SECONDARY));
                     let current_label = self
                         .monitors
                         .get(self.selected_monitor)
                         .map(|m| format!("[{}] {} ({}x{})", m.index, m.name, m.width, m.height))
-                        .unwrap_or_else(|| "Primary Display".to_string());
+                        .unwrap_or_else(|| "Основной экран".to_string());
                     egui::ComboBox::from_id_salt("host-monitor-combo")
                         .selected_text(current_label)
                         .width(360.0)
@@ -348,7 +351,7 @@ impl LauncherState {
                 });
 
                 ui.add_space(10.0);
-                ui.label(egui::RichText::new("Quality Preset").color(TEXT_SECONDARY));
+                ui.label(egui::RichText::new("Пресет качества").color(TEXT_SECONDARY));
                 ui.add_space(4.0);
                 ui.horizontal_wrapped(|ui| {
                     for spec in QUALITY_PRESETS {
@@ -365,12 +368,12 @@ impl LauncherState {
 
                 ui.add_space(10.0);
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("Bitrate (Mbps)").color(TEXT_SECONDARY));
+                    ui.label(egui::RichText::new("Битрейт (Мбит/с)").color(TEXT_SECONDARY));
                     let before = self.video_bitrate_mbps;
                     ui.add(
                         egui::Slider::new(&mut self.video_bitrate_mbps, 1.0..=35.0)
                             .step_by(0.5)
-                            .suffix(" Mbps"),
+                            .suffix(" Мбит/с"),
                     );
                     if (self.video_bitrate_mbps - before).abs() > 0.01 {
                         self.preset = QualityPreset::Custom;
@@ -391,22 +394,22 @@ impl LauncherState {
 
                 ui.add_space(8.0);
                 ui.horizontal_wrapped(|ui| {
-                    ui.checkbox(&mut self.audio_enabled, "Stream System Audio (Opus)");
-                    ui.checkbox(&mut self.auto_accept, "Auto-accept valid PIN");
+                    ui.checkbox(&mut self.audio_enabled, "Транслировать звук системы (Opus)");
+                    ui.checkbox(&mut self.auto_accept, "Авто-приём по PIN");
                     ui.add_space(12.0);
-                    ui.label(egui::RichText::new("Default Input:").color(TEXT_SECONDARY));
+                    ui.label(egui::RichText::new("Ввод по умолчанию:").color(TEXT_SECONDARY));
                     for (label, perms) in [
-                        ("KB+Mouse+Pad", InputPermissions::all()),
-                        ("KB+Mouse", InputPermissions::keyboard_mouse()),
+                        ("Клав+Мышь+Пад", InputPermissions::all()),
+                        ("Клав+Мышь", InputPermissions::keyboard_mouse()),
                         (
-                            "Pad-Only",
+                            "Только геймпад",
                             InputPermissions {
                                 allow_keyboard: false,
                                 allow_mouse: false,
                                 allow_gamepad: true,
                             },
                         ),
-                        ("View-Only", InputPermissions::view_only()),
+                        ("Только просмотр", InputPermissions::view_only()),
                     ] {
                         if ui
                             .selectable_label(self.default_perms == perms, label)
@@ -420,12 +423,12 @@ impl LauncherState {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     ui.label(
-                        egui::RichText::new("Custom PIN (optional, 6 digits)")
+                        egui::RichText::new("Свой PIN (опционально, 6 цифр)")
                             .color(TEXT_SECONDARY),
                     );
                     ui.add(
                         egui::TextEdit::singleline(&mut self.custom_pin)
-                            .hint_text("Auto random")
+                            .hint_text("Случайный")
                             .char_limit(6)
                             .desired_width(120.0),
                     );
@@ -435,13 +438,13 @@ impl LauncherState {
             ui.add_space(12.0);
             ui.horizontal(|ui| {
                 if is_hosting {
-                    if theme::danger_button(ui, "Stop Hosting").clicked() {
+                    if theme::danger_button(ui, "Остановить хост").clicked() {
                         if let Some(ref mut ctrl) = self.host_ctrl {
                             ctrl.stop();
                         }
                         self.host_ctrl = None;
                     }
-                } else if theme::primary_button(ui, "Start Hosting").clicked() {
+                } else if theme::primary_button(ui, "Запустить хост").clicked() {
                     self.start_hosting();
                 }
 
@@ -457,7 +460,7 @@ impl LauncherState {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     ui.label(
-                        egui::RichText::new("Room Credentials & Live Peer")
+                        egui::RichText::new("Данные комнаты и клиент")
                             .color(TEXT_PRIMARY)
                             .strong()
                             .size(16.0),
@@ -466,22 +469,22 @@ impl LauncherState {
                         match &st.state {
                             HostGuiState::Starting => {
                                 ui.spinner();
-                                ui.label(egui::RichText::new("Binding endpoint...").color(TEXT_MUTED));
+                                ui.label(egui::RichText::new("Запуск...").color(TEXT_MUTED));
                             }
                             HostGuiState::WaitingForPeer => {
-                                theme::status_badge(ui, "Waiting for client", ACCENT_PRIMARY);
+                                theme::status_badge(ui, "Ожидание клиента", ACCENT_PRIMARY);
                             }
                             HostGuiState::PendingApproval { client_name } => {
                                 theme::status_badge(
                                     ui,
-                                    &format!("Waiting approval: {client_name}"),
+                                    &format!("Ожидает одобрения: {client_name}"),
                                     WARNING,
                                 );
                             }
                             HostGuiState::Streaming { client_name, .. } => {
                                 theme::status_badge(
                                     ui,
-                                    &format!("Streaming to {client_name}"),
+                                    &format!("Стрим для {client_name}"),
                                     SUCCESS,
                                 );
                             }
@@ -489,7 +492,7 @@ impl LauncherState {
                                 theme::status_badge(ui, err, DANGER);
                             }
                             HostGuiState::Stopped => {
-                                theme::status_badge(ui, "Stopped", TEXT_MUTED);
+                                theme::status_badge(ui, "Остановлен", TEXT_MUTED);
                             }
                         }
                     });
@@ -506,23 +509,23 @@ impl LauncherState {
                                 .strong()
                                 .size(20.0),
                         );
-                        if theme::secondary_button(ui, "Copy PIN").clicked() {
+                        if theme::secondary_button(ui, "Копировать PIN").clicked() {
                             ctx.copy_text(st.pin.clone());
-                            self.mark_copied("PIN copied");
+                            self.mark_copied("PIN скопирован");
                         }
                     });
 
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new("Ticket:").color(TEXT_SECONDARY));
+                        ui.label(egui::RichText::new("Тикет:").color(TEXT_SECONDARY));
                         let mut ro_ticket = st.ticket.clone();
                         ui.add_enabled(
                             false,
                             egui::TextEdit::singleline(&mut ro_ticket).desired_width(540.0),
                         );
-                        if theme::secondary_button(ui, "Copy Ticket").clicked() {
+                        if theme::secondary_button(ui, "Копировать тикет").clicked() {
                             ctx.copy_text(st.ticket.clone());
-                            self.mark_copied("Ticket copied");
+                            self.mark_copied("Тикет скопирован");
                         }
                     });
                 }
@@ -537,7 +540,7 @@ impl LauncherState {
                         .show(ui, |ui| {
                             ui.label(
                                 egui::RichText::new(format!(
-                                    "Peer \"{client_name}\" entered the correct PIN. Grant access?"
+                                    "Клиент \"{client_name}\" ввёл верный PIN. Разрешить подключение?"
                                 ))
                                 .color(TEXT_PRIMARY)
                                 .strong(),
@@ -545,25 +548,28 @@ impl LauncherState {
                             ui.add_space(8.0);
                             ui.horizontal_wrapped(|ui| {
                                 if let Some(ref ctrl) = self.host_ctrl {
-                                    if theme::primary_button(ui, "Accept KB+Mouse+Pad").clicked() {
+                                    if theme::primary_button(ui, "Принять (Клав+Мышь+Пад)")
+                                        .clicked()
+                                    {
                                         ctrl.respond_approval(Some(InputPermissions::all()));
                                     }
-                                    if theme::secondary_button(ui, "KB+Mouse").clicked() {
+                                    if theme::secondary_button(ui, "Клав+Мышь").clicked() {
                                         ctrl.respond_approval(Some(
                                             InputPermissions::keyboard_mouse(),
                                         ));
                                     }
-                                    if theme::secondary_button(ui, "Pad-Only").clicked() {
+                                    if theme::secondary_button(ui, "Только геймпад").clicked() {
                                         ctrl.respond_approval(Some(InputPermissions {
                                             allow_keyboard: false,
                                             allow_mouse: false,
                                             allow_gamepad: true,
                                         }));
                                     }
-                                    if theme::secondary_button(ui, "View-Only").clicked() {
+                                    if theme::secondary_button(ui, "Только просмотр").clicked()
+                                    {
                                         ctrl.respond_approval(Some(InputPermissions::view_only()));
                                     }
-                                    if theme::danger_button(ui, "Reject").clicked() {
+                                    if theme::danger_button(ui, "Отклонить").clicked() {
                                         ctrl.respond_approval(None);
                                     }
                                 }
@@ -581,17 +587,20 @@ impl LauncherState {
                     ui.separator();
                     ui.add_space(8.0);
                     ui.label(
-                        egui::RichText::new(format!("Encoder: {encoder_label}"))
+                        egui::RichText::new(format!("Энкодер: {encoder_label}"))
                             .color(TEXT_MUTED)
                             .size(12.5),
                     );
                     ui.add_space(6.0);
                     let mut updated = permissions;
                     ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new("Live Input Rights:").color(TEXT_SECONDARY));
-                        let k_chg = ui.checkbox(&mut updated.allow_keyboard, "Keyboard").changed();
-                        let m_chg = ui.checkbox(&mut updated.allow_mouse, "Mouse").changed();
-                        let g_chg = ui.checkbox(&mut updated.allow_gamepad, "Gamepad").changed();
+                        ui.label(
+                            egui::RichText::new("Права ввода (на лету):")
+                                .color(TEXT_SECONDARY),
+                        );
+                        let k_chg = ui.checkbox(&mut updated.allow_keyboard, "Клавиатура").changed();
+                        let m_chg = ui.checkbox(&mut updated.allow_mouse, "Мышь").changed();
+                        let g_chg = ui.checkbox(&mut updated.allow_gamepad, "Геймпад").changed();
                         if (k_chg || m_chg || g_chg) && self.host_ctrl.is_some() {
                             if let Some(ref ctrl) = self.host_ctrl {
                                 ctrl.update_permissions(updated);
@@ -599,7 +608,7 @@ impl LauncherState {
                         }
 
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if theme::danger_button(ui, "Kick Peer").clicked() {
+                            if theme::danger_button(ui, "Отключить клиента").clicked() {
                                 if let Some(ref ctrl) = self.host_ctrl {
                                     ctrl.kick_peer();
                                 }
@@ -617,13 +626,13 @@ impl LauncherState {
         theme::card_frame().show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(
-                egui::RichText::new("Join Remote Host")
+                egui::RichText::new("Подключиться к хосту")
                     .color(TEXT_PRIMARY)
                     .strong()
                     .size(16.0),
             );
             ui.label(
-                egui::RichText::new("Paste the Room Ticket and 6-digit PIN shared by the host.")
+                egui::RichText::new("Вставьте Room Ticket и 6-значный PIN, полученные от хоста.")
                     .color(TEXT_MUTED)
                     .size(12.5),
             );
@@ -631,7 +640,7 @@ impl LauncherState {
 
             ui.add_enabled_ui(!is_connecting, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("Your Name").color(TEXT_SECONDARY));
+                    ui.label(egui::RichText::new("Ваше имя").color(TEXT_SECONDARY));
                     ui.add(
                         egui::TextEdit::singleline(&mut self.join_name).desired_width(240.0),
                     );
@@ -656,9 +665,9 @@ impl LauncherState {
 
                 ui.add_space(10.0);
                 ui.horizontal_wrapped(|ui| {
-                    ui.checkbox(&mut self.join_audio, "Audio Playback (Opus)");
-                    ui.checkbox(&mut self.join_gamepad, "Forward Physical Gamepads");
-                    ui.checkbox(&mut self.join_abr, "Adaptive Bitrate (ABR)");
+                    ui.checkbox(&mut self.join_audio, "Воспроизводить звук (Opus)");
+                    ui.checkbox(&mut self.join_gamepad, "Проброс физического геймпада");
+                    ui.checkbox(&mut self.join_abr, "Адаптивный битрейт (ABR)");
                 });
             });
 
@@ -667,16 +676,18 @@ impl LauncherState {
                 if is_connecting {
                     ui.spinner();
                     ui.label(
-                        egui::RichText::new("Negotiating P2P QUIC connection & waiting for host approval...")
-                            .color(ACCENT_HOVER),
+                        egui::RichText::new(
+                            "Установка P2P QUIC-соединения и ожидание одобрения хоста...",
+                        )
+                        .color(ACCENT_HOVER),
                     );
-                    if theme::danger_button(ui, "Cancel").clicked() {
+                    if theme::danger_button(ui, "Отмена").clicked() {
                         if let Some(ref mut conn) = self.client_conn {
                             conn.cancel();
                         }
                         self.client_conn = None;
                     }
-                } else if theme::primary_button(ui, "Connect to Host").clicked() {
+                } else if theme::primary_button(ui, "Подключиться").clicked() {
                     self.start_connecting();
                 }
             });
@@ -699,7 +710,7 @@ impl LauncherState {
         theme::card_frame().show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(
-                egui::RichText::new("Network & Relay")
+                egui::RichText::new("Сеть и Relay")
                     .color(TEXT_PRIMARY)
                     .strong()
                     .size(16.0),
@@ -708,17 +719,17 @@ impl LauncherState {
             ui.radio_value(
                 &mut self.relay_selection,
                 RelaySelection::Default,
-                "Default P2P (NAT hole punching + n0 fallback relay)",
+                "Стандартный P2P (пробитие NAT + резервный relay n0)",
             );
             ui.radio_value(
                 &mut self.relay_selection,
                 RelaySelection::LocalOnly,
-                "Local LAN Only (direct IP, relay disabled)",
+                "Только локальная сеть LAN (прямой IP, без relay)",
             );
             ui.radio_value(
                 &mut self.relay_selection,
                 RelaySelection::Custom,
-                "Custom Relay URL:",
+                "Свой Relay URL:",
             );
             if self.relay_selection == RelaySelection::Custom {
                 ui.add(
@@ -733,19 +744,19 @@ impl LauncherState {
         theme::card_frame().show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(
-                egui::RichText::new("Audio & In-Stream HUD")
+                egui::RichText::new("Звук, GPU и HUD-оверлей")
                     .color(TEXT_PRIMARY)
                     .strong()
                     .size(16.0),
             );
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("Host Opus Bitrate:").color(TEXT_SECONDARY));
+                ui.label(egui::RichText::new("Битрейт Opus на хосте:").color(TEXT_SECONDARY));
                 for kbps in [64_000u32, 96_000, 128_000, 160_000] {
                     if ui
                         .selectable_label(
                             self.audio_bitrate_bps == kbps,
-                            format!("{} kbps", kbps / 1000),
+                            format!("{} кбит/с", kbps / 1000),
                         )
                         .clicked()
                     {
@@ -756,11 +767,11 @@ impl LauncherState {
             ui.add_space(6.0);
             ui.checkbox(
                 &mut self.hud_default_visible,
-                "Show translucent HUD pill by default in stream window",
+                "Показывать полупрозрачный HUD-оверлей в окне стрима по умолчанию",
             );
             ui.checkbox(
                 &mut self.low_power_gpu,
-                "Weak-PC Low-Power GPU mode (iGPU preference + VSync, restart window to apply)",
+                "Энергосберегающий режим для слабых ПК (встройка iGPU + VSync, нужен перезапуск окна)",
             );
         });
 
@@ -768,7 +779,7 @@ impl LauncherState {
         theme::card_frame().show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(
-                egui::RichText::new("Shortcuts & Safety Controls")
+                egui::RichText::new("Горячие клавиши и защита")
                     .color(TEXT_PRIMARY)
                     .strong()
                     .size(16.0),
@@ -779,11 +790,11 @@ impl LauncherState {
                 .spacing([24.0, 6.0])
                 .show(ui, |ui| {
                     for (key, desc) in [
-                        ("F3 or Ctrl+Alt+O", "Expand / collapse full telemetry & HUD controls"),
-                        ("Shift + F3", "Hide / show in-stream HUD pill"),
-                        ("Ctrl + Alt + G", "Toggle 3D Relative Mouse Lock (for FPS games)"),
-                        ("Esc (unlocked)", "Disconnect stream & return to Launcher"),
-                        ("Ctrl+Alt+Shift+Esc", "Host Emergency Kill-Switch (instant disconnect + release all inputs)"),
+                        ("F3 или Ctrl+Alt+O", "Развернуть / свернуть телеметрию и кнопки HUD"),
+                        ("Shift + F3", "Скрыть / показать оверлей HUD"),
+                        ("Ctrl + Alt + G", "Вкл / выкл 3D захват мыши (для FPS/3D-игр)"),
+                        ("Esc (без захвата)", "Отключиться и вернуться в главное меню"),
+                        ("Ctrl+Alt+Shift+Esc", "Экстренный kill-switch хоста (мгновенный разрыв + сброс ввода)"),
                     ] {
                         ui.label(egui::RichText::new(key).color(ACCENT_HOVER).monospace());
                         ui.label(egui::RichText::new(desc).color(TEXT_SECONDARY));
@@ -844,7 +855,7 @@ impl GuiWindowApp {
             stream.disconnect();
         }
         if let Some(ref win) = self.window {
-            win.set_title("OxidePlay — P2P Low-Latency Game Streaming");
+            win.set_title("OxidePlay — P2P-стриминг игр с низкой задержкой");
         }
     }
 }
@@ -855,7 +866,7 @@ impl ApplicationHandler for GuiWindowApp {
             return;
         }
         let attrs = Window::default_attributes()
-            .with_title("OxidePlay — P2P Low-Latency Game Streaming")
+            .with_title("OxidePlay — P2P-стриминг игр с низкой задержкой")
             .with_inner_size(LogicalSize::new(1100.0, 740.0));
 
         match event_loop.create_window(attrs) {

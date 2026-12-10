@@ -1,8 +1,11 @@
 //! Dark obsidian-slate design tokens and reusable styled `egui` UI primitives.
 
 use egui::{
-    Color32, CornerRadius, FontId, Frame, Margin, Stroke, TextStyle, Visuals,
+    Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Frame, Margin, Stroke,
+    TextStyle, Visuals,
 };
+use std::path::PathBuf;
+use std::sync::Arc;
 
 pub const BG_BASE: Color32 = Color32::from_rgb(13, 16, 23);
 pub const BG_SURFACE: Color32 = Color32::from_rgb(20, 25, 36);
@@ -18,8 +21,48 @@ pub const TEXT_SECONDARY: Color32 = Color32::from_rgb(148, 163, 184);
 pub const TEXT_MUTED: Color32 = Color32::from_rgb(100, 116, 139);
 pub const BORDER_SUBTLE: Color32 = Color32::from_rgb(45, 55, 76);
 
+/// Loads Windows system TrueType fonts (`Segoe UI` + `Consolas`) with Cyrillic glyph support.
+pub fn install_cyrillic_fonts(ctx: &egui::Context) -> bool {
+    let windir = std::env::var_os("WINDIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+    let fonts_dir = windir.join("Fonts");
+
+    let mut fonts = FontDefinitions::default();
+    let mut loaded_proportional = false;
+
+    for candidate in ["segoeui.ttf", "arial.ttf", "tahoma.ttf"] {
+        if let Ok(bytes) = std::fs::read(fonts_dir.join(candidate)) {
+            fonts
+                .font_data
+                .insert("windows_ui".to_string(), Arc::new(FontData::from_owned(bytes)));
+            if let Some(list) = fonts.families.get_mut(&FontFamily::Proportional) {
+                list.insert(0, "windows_ui".to_string());
+            }
+            loaded_proportional = true;
+            break;
+        }
+    }
+
+    for candidate in ["consola.ttf", "cour.ttf"] {
+        if let Ok(bytes) = std::fs::read(fonts_dir.join(candidate)) {
+            fonts
+                .font_data
+                .insert("windows_mono".to_string(), Arc::new(FontData::from_owned(bytes)));
+            if let Some(list) = fonts.families.get_mut(&FontFamily::Monospace) {
+                list.insert(0, "windows_mono".to_string());
+            }
+            break;
+        }
+    }
+
+    ctx.set_fonts(fonts);
+    loaded_proportional
+}
+
 /// Applies OxidePlay's obsidian-slate dark theme, spacing, and typography hierarchy to `ctx`.
 pub fn apply_oxideplay_theme(ctx: &egui::Context) {
+    install_cyrillic_fonts(ctx);
     let mut style = (*ctx.style()).clone();
 
     style.text_styles.insert(TextStyle::Heading, FontId::proportional(21.0));
@@ -157,4 +200,25 @@ pub fn preset_pill(ui: &mut egui::Ui, title: &str, subtitle: &str, selected: boo
             });
         });
     resp.response.interact(egui::Sense::click()).clicked()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cyrillic_fonts_install_and_render_russian_text() {
+        let ctx = egui::Context::default();
+        let loaded = install_cyrillic_fonts(&ctx);
+        if cfg!(windows) {
+            assert!(loaded, "expected Windows Cyrillic UI font to load");
+        }
+        apply_oxideplay_theme(&ctx);
+        let out = ctx.run(egui::RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                ui.label("Привет, OxidePlay! Настройки хоста и подключения.");
+            });
+        });
+        assert!(!out.shapes.is_empty());
+    }
 }

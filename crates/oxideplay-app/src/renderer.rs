@@ -939,17 +939,17 @@ impl StreamInteraction {
 pub(crate) fn format_stream_window_title(tel: &WindowTelemetry, mouse_locked: bool) -> String {
     let mbps = tel.stats.bitrate_kbps / 1000.0;
     let lock_tag = if mouse_locked {
-        " | LOCKED 3D (Ctrl+Alt+G)"
+        " | 3D ЗАХВАТ (Ctrl+Alt+G)"
     } else if tel.permissions.allow_mouse {
-        " | Ctrl+Alt+G: 3D Lock | F3: HUD"
+        " | Ctrl+Alt+G: 3D захват | F3: HUD"
     } else {
         " | F3: HUD"
     };
     if let Some(rtt) = tel.rtt_ms {
         format!(
-            "OxidePlay [{}] [{}]{} | {:.1} FPS | Ping {:.1}ms | Dec {:.1}ms | {:.2} Mbps | PLI {} | {}",
+            "OxidePlay [{}] [{}]{} | {:.1} FPS | Пинг {:.1} мс | Декод {:.1} мс | {:.2} Мбит/с | PLI {} | {}",
             tel.mode_label,
-            tel.permissions.short_label(),
+            crate::ui::permissions_label_ru(tel.permissions),
             lock_tag,
             tel.stats.fps,
             rtt,
@@ -960,7 +960,7 @@ pub(crate) fn format_stream_window_title(tel: &WindowTelemetry, mouse_locked: bo
         )
     } else {
         format!(
-            "OxidePlay [{}]{} | {:.1} FPS | Cap {:.1}ms Col {:.1}ms Enc {:.1}ms Dec {:.1}ms | {:.2} Mbps | {}",
+            "OxidePlay [{}]{} | {:.1} FPS | Захват {:.1} мс Цвет {:.1} мс Кодек {:.1} мс Декод {:.1} мс | {:.2} Мбит/с | {}",
             tel.mode_label,
             lock_tag,
             tel.stats.fps,
@@ -998,7 +998,7 @@ impl ApplicationHandler for Nv12WindowApp {
         }
 
         let attrs = Window::default_attributes()
-            .with_title("OxidePlay | Initializing...")
+            .with_title("OxidePlay | Инициализация...")
             .with_inner_size(LogicalSize::new(1280.0, 720.0));
 
         match event_loop.create_window(attrs) {

@@ -27,7 +27,7 @@ use tracing::{error, info};
 #[command(
     name = "oxideplay",
     version,
-    about = "OxidePlay — Native Rust P2P Low-Latency Game Streaming"
+    about = "OxidePlay — Нативный P2P-стриминг игр с низкой задержкой на Rust"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -36,37 +36,37 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Commands {
-    /// Launch the dark-mode desktop Launcher & Stream window (default when run with no arguments).
+    /// Запустить тёмное десктопное окно (лаунчер и стрим, режим по умолчанию).
     Gui {
-        /// Prefer low-power iGPU + VSync Fifo mode (ideal for weak/fanless laptops).
+        /// Предпочесть встройку (iGPU) и VSync Fifo (для слабых ПК и ноутбуков).
         #[arg(long, default_value_t = false)]
         low_power: bool,
     },
-    /// Stage 1 local capture -> HW H.264 encode -> decode -> wgpu display loopback.
+    /// Локальный тест тракта захват -> аппаратный H.264 -> декод -> wgpu вывод.
     Loopback {
-        /// Run headless benchmark for N seconds and print telemetry.
+        /// Запустить консольный бенчмарк на N секунд вместо окна.
         #[arg(long)]
         benchmark: Option<u64>,
-        /// Target capture & encode frame rate.
+        /// Целевая частота кадров захвата и кодирования.
         #[arg(long, default_value_t = 60)]
         fps: u32,
-        /// Target H.264 bitrate in bits per second.
+        /// Целевой битрейт H.264 в битах/с.
         #[arg(long, default_value_t = 12_000_000)]
         bitrate: u32,
-        /// Optional target encode width (must be even; defaults to monitor width).
+        /// Ширина кадра кодирования (чётная; по умолчанию — ширина монитора).
         #[arg(long)]
         width: Option<u32>,
-        /// Optional target encode height (must be even; defaults to monitor height).
+        /// Высота кадра кодирования (чётная; по умолчанию — высота монитора).
         #[arg(long)]
         height: Option<u32>,
-        /// Monitor index to capture (0 = primary).
+        /// Индекс монитора для захвата (0 = основной).
         #[arg(long, default_value_t = 0)]
         monitor: usize,
-        /// Prefer low-power iGPU + VSync Fifo mode.
+        /// Предпочесть встройку (iGPU) и VSync Fifo.
         #[arg(long, default_value_t = false)]
         low_power: bool,
     },
-    /// Host a P2P stream and print the shareable Room Ticket and 6-digit PIN.
+    /// Запустить P2P-хост в консоли и вывести Room Ticket и 6-значный PIN.
     Host {
         #[arg(long, default_value_t = 60)]
         fps: u32,
@@ -78,60 +78,60 @@ enum Commands {
         height: Option<u32>,
         #[arg(long, default_value_t = 0)]
         monitor: usize,
-        /// Optional 6-digit PIN (randomly generated if omitted).
+        /// Свой 6-значный PIN (если не указан — генерируется случайно).
         #[arg(long)]
         pin: Option<String>,
-        /// Optional custom iroh relay server URL.
+        /// URL собственного iroh relay-сервера.
         #[arg(long)]
         relay: Option<String>,
-        /// Disable public relays and use local/direct IP addresses only.
+        /// Отключить публичные relay и работать только по прямому локальному IP.
         #[arg(long, default_value_t = false)]
         local_only: bool,
-        /// Restrict incoming peers to view-only (disable keyboard/mouse/gamepad injection).
+        /// Режим только просмотра (запретить клавиатуру/мышь/геймпад).
         #[arg(long, default_value_t = false)]
         view_only: bool,
-        /// Grant only virtual gamepad access to incoming peers (disable keyboard/mouse).
+        /// Разрешить клиенту только виртуальный геймпад (запретить клавиатуру и мышь).
         #[arg(long, default_value_t = false)]
         pad_only: bool,
-        /// Skip interactive host confirmation prompt when a peer enters a valid PIN.
+        /// Автоматически принимать клиентов с верным PIN без запроса в консоли.
         #[arg(long, default_value_t = false)]
         auto_accept: bool,
-        /// Disable system audio capture and streaming.
+        /// Отключить захват и передачу системного звука.
         #[arg(long, default_value_t = false)]
         no_audio: bool,
-        /// Target Opus audio bitrate in bits per second (24000..=256000).
+        /// Битрейт аудио Opus в битах/с (24000..=256000).
         #[arg(long, default_value_t = 96_000)]
         audio_bitrate: u32,
     },
-    /// Connect to a host using a Room Ticket and 6-digit PIN.
+    /// Подключиться к хосту по Room Ticket и 6-значному PIN.
     Client {
         #[arg(long)]
         ticket: String,
         #[arg(long)]
         pin: String,
-        #[arg(long, default_value = "OxideClient")]
+        #[arg(long, default_value = "Игрок")]
         name: String,
         #[arg(long)]
         relay: Option<String>,
         #[arg(long, default_value_t = false)]
         local_only: bool,
-        /// Run headless client benchmark for N seconds instead of opening a window.
+        /// Запустить консольный бенчмарк на N секунд без открытия окна.
         #[arg(long)]
         benchmark: Option<u64>,
-        /// Disable audio playback on client.
+        /// Отключить воспроизведение звука на клиенте.
         #[arg(long, default_value_t = false)]
         no_audio: bool,
-        /// Disable physical gamepad polling and forwarding.
+        /// Отключить опрос и проброс физического геймпада.
         #[arg(long, default_value_t = false)]
         no_gamepad: bool,
-        /// Disable Adaptive Bitrate (ABR) telemetry hints.
+        /// Отключить подсказки адаптивного битрейта (ABR).
         #[arg(long, default_value_t = false)]
         no_abr: bool,
-        /// Prefer low-power iGPU + VSync Fifo mode for weak client laptops.
+        /// Предпочесть встройку (iGPU) и VSync Fifo для слабых ноутбуков.
         #[arg(long, default_value_t = false)]
         low_power: bool,
     },
-    /// Run a live end-to-end Host + Client P2P QUIC benchmark on localhost.
+    /// Запустить локальный сквозной P2P QUIC бенчмарк (Host + Client на localhost).
     P2pBenchmark {
         #[arg(long, default_value_t = 5)]
         seconds: u64,
@@ -145,10 +145,10 @@ enum Commands {
         height: u32,
         #[arg(long, default_value_t = 0)]
         monitor: usize,
-        /// Disable synthetic audio stream during benchmark.
+        /// Отключить синтетический аудиопоток во время бенчмарка.
         #[arg(long, default_value_t = false)]
         no_audio: bool,
-        /// Simulated packet loss percentage (0.0..=50.0) for network stress testing.
+        /// Искусственная потеря пакетов (0.0..=50.0%) для стресс-теста сети.
         #[arg(long, default_value_t = 0.0)]
         sim_loss: f32,
     },
@@ -292,8 +292,8 @@ fn run_loopback(
     let capture_recycler = capturer.recycler();
     let render_mailbox: FrameMailbox<Nv12Frame> = FrameMailbox::new();
     let telemetry = Arc::new(Mutex::new(WindowTelemetry {
-        mode_label: "Loopback".to_string(),
-        codec_label: "Initializing...".to_string(),
+        mode_label: "Локальный тест".to_string(),
+        codec_label: "Инициализация...".to_string(),
         stats: StatsSnapshot::default(),
         rtt_ms: None,
         pli_requests: 0,
