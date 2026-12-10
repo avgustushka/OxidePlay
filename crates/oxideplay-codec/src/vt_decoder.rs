@@ -44,7 +44,9 @@ impl VtH264Decoder {
         }
 
         let sink = Arc::new(Mutex::new(VecDeque::with_capacity(4)));
-        let sink_ptr = Arc::into_raw(Arc::clone(&sink)).cast::<c_void>();
+        let sink_ptr = Arc::into_raw(Arc::clone(&sink))
+            .cast::<c_void>()
+            .cast_mut();
         let info = CodecInfo {
             name: "Apple VideoToolbox H.264".to_string(),
             is_hardware: true,

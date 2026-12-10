@@ -2,7 +2,7 @@
 
 use crate::h264_nal::avcc_to_annex_b;
 use crate::vt_common::{
-    cf_number_f64, cf_number_i32, check_os, kCFBooleanTrue,
+    cf_number_f64, cf_number_i32, check_os, kCFBooleanFalse, kCFBooleanTrue,
     kCMSampleAttachmentKey_NotSync, kVTCompressionPropertyKey_AllowFrameReordering,
     kVTCompressionPropertyKey_AverageBitRate, kVTCompressionPropertyKey_ExpectedFrameRate,
     kVTCompressionPropertyKey_MaxKeyFrameInterval, kVTCompressionPropertyKey_ProfileLevel,
@@ -59,7 +59,9 @@ impl VtH264Encoder {
         }
 
         let sink = Arc::new(Mutex::new(VecDeque::with_capacity(4)));
-        let sink_ptr = Arc::into_raw(Arc::clone(&sink)).cast::<c_void>();
+        let sink_ptr = Arc::into_raw(Arc::clone(&sink))
+            .cast::<c_void>()
+            .cast_mut();
 
         let enc_spec = unsafe { CfGuard::new_mutable_dict()? };
         unsafe {
