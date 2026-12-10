@@ -283,6 +283,10 @@ pub fn check_os(status: i32, context: &'static str) -> Result<(), CodecError> {
 pub struct CfGuard(pub CFTypeRef);
 
 impl CfGuard {
+    /// Creates an empty mutable CoreFoundation dictionary managed by `CFRelease`.
+    ///
+    /// # Safety
+    /// Caller must only insert CoreFoundation keys/values compatible with `CFType` retain/release.
     pub unsafe fn new_mutable_dict() -> Result<Self, CodecError> {
         let dict = unsafe {
             CFDictionaryCreateMutable(
@@ -316,6 +320,9 @@ impl Drop for CfGuard {
 }
 
 /// Creates a CoreFoundation `CFNumber` wrapping a signed 32-bit integer.
+///
+/// # Safety
+/// Must be called on a thread where CoreFoundation allocators are valid; returned guard releases via `CFRelease`.
 pub unsafe fn cf_number_i32(val: i32) -> Result<CfGuard, CodecError> {
     let num = unsafe {
         CFNumberCreate(
@@ -331,6 +338,9 @@ pub unsafe fn cf_number_i32(val: i32) -> Result<CfGuard, CodecError> {
 }
 
 /// Creates a CoreFoundation `CFNumber` wrapping a 64-bit float.
+///
+/// # Safety
+/// Must be called on a thread where CoreFoundation allocators are valid; returned guard releases via `CFRelease`.
 pub unsafe fn cf_number_f64(val: f64) -> Result<CfGuard, CodecError> {
     let num = unsafe {
         CFNumberCreate(
