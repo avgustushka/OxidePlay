@@ -29,18 +29,7 @@ impl WasapiLoopbackCapturer {
         frame_tx: SyncSender<Vec<f32>>,
     ) -> Result<Self, AudioError> {
         let host = cpal::default_host();
-        let device = host
-            .default_output_device()
-            .ok_or(AudioError::NoOutputDevice)?;
-
-        let device_name = device
-            .description()
-            .map(|d| d.name().to_string())
-            .unwrap_or_else(|_| "Default Output".to_string());
-
-        let conf = device
-            .default_output_config()
-            .map_err(|e| AudioError::DeviceConfig(e.to_string()))?;
+        let (device, device_name, conf) = select_capture_device_and_config(&host)?;
 
         let sample_format = conf.sample_format();
         let src_sample_rate = conf.sample_rate();
@@ -141,4 +130,61 @@ fn forward_frames(
             dropped.fetch_add(1, Ordering::Relaxed);
         }
     }
+}
+
+#[cfg(windows)]
+fn select_capture_device_and_config(
+    host: &cpal::Host,
+) -> Result<(cpal::Device, String, cpal::SupportedStreamConfig), AudioError> {
+    let device = host
+        .default_output_device()
+        .ok_or(AudioError::NoOutputDevice)?;
+    let device_name = device
+        .description()
+        .map(|d| d.name().to_string())
+        .unwrap_or_else(|_| "Default Output".to_string());
+    let conf = device
+        .default_output_config()
+        .map_err(|e| AudioError::DeviceConfig(e.to_string()))?;
+    Ok((device, device_name, conf))
+}
+
+#[cfg(not(windows))]
+fn select_capture_device_and_config(
+    host: &cpal::Host,
+) -> Result<(cpal::Device, String, cpal::SupportedStreamConfig), AudioError> {
+    let mut loopback_match = None;
+    if let Ok(devices) = host.input_devices() {
+        for dev in devices {
+            if let Ok(desc) = dev.description() {
+                let lower = desc.name().to_ascii_lowercase();
+                if lower.contains("blackhole")
+                    || lower.contains("loopback")
+                    || lower.contains("soundflower")
+                {
+                    loopback_match = Some((dev, desc.name().to_string()));
+                    break;
+                }
+            }
+        }
+    }
+
+    let (device, device_name) = match loopback_match {
+        Some(pair) => pair,
+        None => {
+            let dev = host
+                .default_input_device()
+                .ok_or(AudioError::NoOutputDevice)?;
+            let name = dev
+                .description()
+                .map(|d| d.name().to_string())
+                .unwrap_or_else(|_| "Default Audio Input".to_string());
+            (dev, name)
+        }
+    };
+
+    let conf = device
+        .default_input_config()
+        .map_err(|e| AudioError::DeviceConfig(e.to_string()))?;
+    Ok((device, device_name, conf))
 }

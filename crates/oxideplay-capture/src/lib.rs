@@ -1,17 +1,29 @@
-//! Low-latency Windows screen capture via Windows Graphics Capture (WGC).
+//! Low-latency cross-platform screen capture (Windows Graphics Capture & macOS ScreenCaptureKit).
 
 pub mod mailbox;
+#[cfg(target_os = "macos")]
+mod macos_capture;
 
 pub use mailbox::FrameMailbox;
+#[cfg(target_os = "macos")]
+pub use macos_capture::{list_monitors, ScreenCapturer};
 
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Instant;
+#[cfg(windows)]
+use std::time::Duration;
 use thiserror::Error;
+#[cfg(windows)]
 use tracing::{debug, info, warn};
+#[cfg(windows)]
 use windows_capture::capture::{CaptureControl, Context, GraphicsCaptureApiHandler};
+#[cfg(windows)]
 use windows_capture::frame::Frame;
+#[cfg(windows)]
 use windows_capture::graphics_capture_api::InternalCaptureControl;
+#[cfg(windows)]
 use windows_capture::monitor::Monitor;
+#[cfg(windows)]
 use windows_capture::settings::{
     ColorFormat, CursorCaptureSettings, DirtyRegionSettings, DrawBorderSettings,
     MinimumUpdateIntervalSettings, SecondaryWindowSettings, Settings,
@@ -46,6 +58,7 @@ pub struct MonitorInfo {
 }
 
 /// Enumerates active display monitors with human-readable names and dimensions.
+#[cfg(windows)]
 pub fn list_monitors() -> Vec<MonitorInfo> {
     let mut out = Vec::new();
     if let Ok(monitors) = Monitor::enumerate() {
@@ -135,11 +148,13 @@ impl BufferRecycler {
     }
 }
 
+#[cfg(windows)]
 struct HandlerFlags {
     mailbox: FrameMailbox<CapturedFrame>,
     recycler: BufferRecycler,
 }
 
+#[cfg(windows)]
 struct CaptureHandler {
     mailbox: FrameMailbox<CapturedFrame>,
     recycler: BufferRecycler,
@@ -147,6 +162,7 @@ struct CaptureHandler {
     scratch: Vec<u8>,
 }
 
+#[cfg(windows)]
 impl GraphicsCaptureApiHandler for CaptureHandler {
     type Flags = HandlerFlags;
     type Error = CaptureError;
@@ -220,6 +236,7 @@ impl GraphicsCaptureApiHandler for CaptureHandler {
 }
 
 /// Active screen capture session pushing latest frames into a [`FrameMailbox`].
+#[cfg(windows)]
 pub struct ScreenCapturer {
     width: u32,
     height: u32,
@@ -228,6 +245,7 @@ pub struct ScreenCapturer {
     control: Option<CaptureControl<CaptureHandler, CaptureError>>,
 }
 
+#[cfg(windows)]
 impl ScreenCapturer {
     /// Starts non-blocking WGC capture on the configured monitor.
     pub fn start(config: CaptureConfig) -> Result<Self, CaptureError> {
@@ -366,12 +384,14 @@ impl ScreenCapturer {
     }
 }
 
+#[cfg(windows)]
 impl Drop for ScreenCapturer {
     fn drop(&mut self) {
         self.stop_inner();
     }
 }
 
+#[cfg(windows)]
 fn select_monitor(index: usize) -> Result<Monitor, CaptureError> {
     if index == 0 {
         return Monitor::primary().map_err(|e| CaptureError::Backend(e.to_string()));

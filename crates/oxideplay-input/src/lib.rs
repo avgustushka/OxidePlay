@@ -1,21 +1,34 @@
 //! Remote keyboard & mouse injection, safety filtering, Dead-Man Switch, and emergency kill-switch.
 
 pub mod client_gamepad;
+#[cfg(windows)]
 pub mod gamepad;
+#[cfg(windows)]
 pub mod hotkey;
+#[cfg(target_os = "macos")]
+pub mod macos;
+pub mod macos_keymap;
 pub mod state;
+#[cfg(windows)]
 pub mod win32;
 
 pub use client_gamepad::ClientGamepadReader;
+#[cfg(windows)]
 pub use gamepad::VigemGamepadManager;
+#[cfg(windows)]
 pub use hotkey::EmergencyHotkeyGuard;
+#[cfg(windows)]
+pub use win32::{monitor_rect_by_index, Win32InputBackend as PlatformInputBackend, Win32InputBackend};
+
+#[cfg(target_os = "macos")]
+pub use macos::{monitor_rect_by_index, EmergencyHotkeyGuard, MacosInputBackend as PlatformInputBackend};
+
 pub use state::{InputInjector, MockInputBackend, RecordedInput};
-pub use win32::{monitor_rect_by_index, Win32InputBackend};
 
 use oxideplay_proto::{GamepadState, MouseButton};
 use thiserror::Error;
 
-/// Rectangle of a target monitor in Windows virtual-desktop coordinates.
+/// Rectangle of a target monitor in OS desktop coordinates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MonitorRect {
     pub left: i32,
@@ -27,12 +40,15 @@ pub struct MonitorRect {
 /// Errors produced by input injection or emergency hotkey registration.
 #[derive(Debug, Error)]
 pub enum InputError {
+    #[cfg(windows)]
     #[error("Win32 SendInput failed ({context}): {source}")]
     Win32 {
         context: &'static str,
         #[source]
         source: windows::core::Error,
     },
+    #[error("platform input failed: {0}")]
+    Platform(String),
     #[error("failed to spawn hotkey thread: {0}")]
     Thread(#[from] std::io::Error),
     #[error("gamepad error: {0}")]

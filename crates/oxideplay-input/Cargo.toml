@@ -10,6 +10,8 @@ oxideplay-proto = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
 vigem-client = { workspace = true }
 windows = { workspace = true, features = [
     "Win32_Foundation",

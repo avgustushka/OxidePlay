@@ -10,10 +10,12 @@ use oxideplay_capture::{
     BufferRecycler, CaptureConfig, CapturedFrame, FrameMailbox, ScreenCapturer,
 };
 use oxideplay_codec::color::bgra_to_nv12;
-use oxideplay_codec::{MfH264Decoder, MfH264Encoder, Nv12Frame, VideoDecoder, VideoEncoder};
+use oxideplay_codec::{
+    Nv12Frame, PlatformH264Decoder, PlatformH264Encoder, VideoDecoder, VideoEncoder,
+};
 use oxideplay_input::{
     monitor_rect_by_index, ClientGamepadReader, EmergencyHotkeyGuard, InputInjector, MonitorRect,
-    Win32InputBackend,
+    PlatformInputBackend,
 };
 use oxideplay_net::{
     format_pin, generate_pin, parse_pin, ApprovalPolicy, ClientEndpoint, HostEndpoint,
@@ -66,6 +68,7 @@ pub struct ClientOptions {
     pub gamepad_enabled: bool,
     pub abr_enabled: bool,
     pub low_power: bool,
+    pub hide_hints: bool,
 }
 
 /// Options for the local end-to-end P2P benchmark.
@@ -476,6 +479,7 @@ pub fn run_client(opts: ClientOptions) -> Result<()> {
             video_cfg.height,
             RenderOptions {
                 low_power: opts.low_power,
+                hide_hints: opts.hide_hints,
             },
             render_mailbox.clone(),
             Arc::clone(&telemetry),
@@ -720,7 +724,7 @@ async fn serve_host_session(
     let enc_thread = thread::Builder::new()
         .name("oxideplay-host-enc".to_string())
         .spawn(move || {
-            let mut encoder = match MfH264Encoder::new(video_cfg) {
+            let mut encoder = match PlatformH264Encoder::new(video_cfg) {
                 Ok(e) => e,
                 Err(err) => {
                     let _ = init_tx.send(Err(err.into()));
@@ -827,7 +831,7 @@ async fn serve_host_session(
 
     let ctrl_task = tokio::spawn(async move {
         let mut injector = InputInjector::new(
-            Win32InputBackend::new(monitor_rect),
+            PlatformInputBackend::new(monitor_rect),
             permissions,
             DEADMAN_TIMEOUT,
         );
@@ -1113,7 +1117,8 @@ async fn run_client_session(
     let dec_thread = thread::Builder::new()
         .name("oxideplay-client-dec".to_string())
         .spawn(move || {
-            let mut decoder = match MfH264Decoder::new(video_cfg.width, video_cfg.height, video_cfg.fps) {
+            let mut decoder =
+                match PlatformH264Decoder::new(video_cfg.width, video_cfg.height, video_cfg.fps) {
                 Ok(d) => d,
                 Err(err) => {
                     let _ = dec_init_tx.send(Err(err.into()));

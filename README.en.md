@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/avgustushka/OxidePlay/actions/workflows/ci.yml/badge.svg)](https://github.com/avgustushka/OxidePlay/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/avgustushka/OxidePlay)](https://github.com/avgustushka/OxidePlay/releases/latest)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6.svg)](#requirements)
+[![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20macOS%20Apple%20Silicon-0078D6.svg)](#requirements)
 [![Rust](https://img.shields.io/badge/rust-1.80%2B-orange.svg)](https://www.rust-lang.org/)
 [![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT)
 
@@ -15,9 +15,9 @@ No account registration, no central matchmaking servers, and dedicated optimizat
 
 ## Download
 
-Grab the portable Windows x86_64 archive (`oxideplay-v0.1.0-windows-x86_64.zip` + `.sha256` checksum) from the [**Latest Release**](https://github.com/avgustushka/OxidePlay/releases/latest).
-
-Extract anywhere and run `oxideplay.exe` (or `Start-OxidePlay-LowPower.bat` on integrated-GPU/weak laptops).
+Grab the portable builds from the [**Latest Release**](https://github.com/avgustushka/OxidePlay/releases/latest):
+- **Windows (`x86_64`):** `oxideplay-v0.1.0-windows-x86_64.zip` (`oxideplay.exe` + `Start-OxidePlay-LowPower.bat`)
+- **macOS (`Apple Silicon M1/M2/M3/M4`):** `oxideplay-v0.1.0-macos-arm64.zip` (`OxidePlay.app` + `Start-OxidePlay-LowPower.command`)
 
 ---
 
@@ -68,9 +68,9 @@ flowchart LR
 
 ## Requirements
 
-- **OS:** Windows 10 / Windows 11 (`x86_64`)
-- **GPU / Video:** Any DirectX 11 / 12 / Vulkan GPU with Windows Media Foundation H.264 support (or software fallback)
-- **Virtual Gamepad (Host only, optional):** [ViGEmBus Driver](https://github.com/nefarius/ViGEmBus/releases) if forwarding physical gamepads from the client
+- **OS:** Windows 10/11 (`x86_64`) or macOS Apple Silicon (`12.3+`)
+- **macOS Host Permissions:** Grant **Screen Recording** & **Accessibility** in System Settings (for system audio from a Mac host, install [BlackHole 2ch](https://existential.audio/blackhole/)). If macOS warns on unsigned `.app`, right-click -> **Open** (or `xattr -cr OxidePlay.app`).
+- **Virtual Gamepad (Windows Host only, optional):** [ViGEmBus Driver](https://github.com/nefarius/ViGEmBus/releases) if forwarding physical gamepads from Windows/Mac clients
 
 > **Note:** `oxideplay.exe` keeps the Windows console subsystem attached so both the Desktop GUI (`oxideplay.exe`) and all headless CLI subcommands run from the same single binary.
 
@@ -98,8 +98,9 @@ For weak or fanless client laptops (or use `Start-OxidePlay-LowPower.bat` from t
 
 | Shortcut | Action |
 |---|---|
-| `F3` or `Ctrl+Alt+O` | Expand / collapse stream telemetry HUD (also has **Keyframe (PLI)** button) |
-| `Shift+F3` | Show / hide HUD completely |
+| `F11` or `Alt+Enter` | Toggle borderless fullscreen |
+| `F3` or `Ctrl+Alt+O` | Expand / collapse stream telemetry HUD |
+| `Shift+F3` | Show / hide HUD completely (also `--hide-hints` / Settings toggle) |
 | `Ctrl+Alt+G` | Toggle 3D Relative Mouse Lock (`ClipCursor` + relative deltas) |
 | `Esc` | Close standalone stream window (when mouse lock is off) |
 | `Ctrl+Alt+Shift+Esc` | Host emergency kill-switch (disconnects peer & releases all held inputs) |

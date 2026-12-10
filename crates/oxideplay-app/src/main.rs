@@ -14,7 +14,9 @@ use oxideplay_capture::{
     BufferRecycler, CaptureConfig, CapturedFrame, FrameMailbox, ScreenCapturer,
 };
 use oxideplay_codec::color::bgra_to_nv12;
-use oxideplay_codec::{MfH264Decoder, MfH264Encoder, Nv12Frame, VideoDecoder, VideoEncoder};
+use oxideplay_codec::{
+    Nv12Frame, PlatformH264Decoder, PlatformH264Encoder, VideoDecoder, VideoEncoder,
+};
 use oxideplay_proto::{InputPermissions, PipelineStats, StageTimings, StatsSnapshot, VideoConfig};
 use session::{ClientOptions, HostOptions, P2pBenchmarkOptions};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -41,6 +43,9 @@ enum Commands {
         /// Предпочесть встройку (iGPU) и VSync Fifo (для слабых ПК и ноутбуков).
         #[arg(long, default_value_t = false)]
         low_power: bool,
+        /// Скрыть подсказки клавиш в интерфейсе, HUD и заголовке окна.
+        #[arg(long, default_value_t = false)]
+        hide_hints: bool,
     },
     /// Локальный тест тракта захват -> аппаратный H.264 -> декод -> wgpu вывод.
     Loopback {
@@ -65,6 +70,9 @@ enum Commands {
         /// Предпочесть встройку (iGPU) и VSync Fifo.
         #[arg(long, default_value_t = false)]
         low_power: bool,
+        /// Скрыть подсказки клавиш в HUD и заголовке окна.
+        #[arg(long, default_value_t = false)]
+        hide_hints: bool,
     },
     /// Запустить P2P-хост в консоли и вывести Room Ticket и 6-значный PIN.
     Host {
@@ -130,6 +138,9 @@ enum Commands {
         /// Предпочесть встройку (iGPU) и VSync Fifo для слабых ноутбуков.
         #[arg(long, default_value_t = false)]
         low_power: bool,
+        /// Скрыть подсказки клавиш в HUD и заголовке окна.
+        #[arg(long, default_value_t = false)]
+        hide_hints: bool,
     },
     /// Запустить локальный сквозной P2P QUIC бенчмарк (Host + Client на localhost).
     P2pBenchmark {
@@ -174,8 +185,17 @@ fn main() -> Result<()> {
 
     let cli = Cli::parse();
 
-    match cli.command.unwrap_or(Commands::Gui { low_power: false }) {
-        Commands::Gui { low_power } => gui_app::run_gui(RenderOptions { low_power }),
+    match cli.command.unwrap_or(Commands::Gui {
+        low_power: false,
+        hide_hints: false,
+    }) {
+        Commands::Gui {
+            low_power,
+            hide_hints,
+        } => gui_app::run_gui(RenderOptions {
+            low_power,
+            hide_hints,
+        }),
         Commands::Loopback {
             benchmark,
             fps,
@@ -184,7 +204,10 @@ fn main() -> Result<()> {
             height,
             monitor,
             low_power,
-        } => run_loopback(benchmark, fps, bitrate, width, height, monitor, low_power),
+            hide_hints,
+        } => run_loopback(
+            benchmark, fps, bitrate, width, height, monitor, low_power, hide_hints,
+        ),
         Commands::Host {
             fps,
             bitrate,
@@ -225,6 +248,7 @@ fn main() -> Result<()> {
             no_gamepad,
             no_abr,
             low_power,
+            hide_hints,
         } => session::run_client(ClientOptions {
             ticket,
             pin,
@@ -236,6 +260,7 @@ fn main() -> Result<()> {
             gamepad_enabled: !no_gamepad,
             abr_enabled: !no_abr,
             low_power,
+            hide_hints,
         }),
         Commands::P2pBenchmark {
             seconds,
@@ -259,6 +284,7 @@ fn main() -> Result<()> {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_loopback(
     benchmark: Option<u64>,
     fps: u32,
@@ -267,6 +293,7 @@ fn run_loopback(
     height: Option<u32>,
     monitor: usize,
     low_power: bool,
+    hide_hints: bool,
 ) -> Result<()> {
     let capturer = ScreenCapturer::start(CaptureConfig {
         monitor_index: monitor,
@@ -349,7 +376,10 @@ fn run_loopback(
         renderer::run_window(
             meta.encode_width,
             meta.encode_height,
-            RenderOptions { low_power },
+            RenderOptions {
+                low_power,
+                hide_hints,
+            },
             render_mailbox.clone(),
             Arc::clone(&telemetry),
             Arc::clone(&running),
@@ -440,14 +470,14 @@ fn run_loopback_codec(
     running: Arc<AtomicBool>,
     init_tx: std::sync::mpsc::Sender<Result<LoopbackMeta>>,
 ) {
-    let mut encoder = match MfH264Encoder::new(video_cfg) {
+    let mut encoder = match PlatformH264Encoder::new(video_cfg) {
         Ok(enc) => enc,
         Err(err) => {
             let _ = init_tx.send(Err(err.into()));
             return;
         }
     };
-    let mut decoder = match MfH264Decoder::new(video_cfg.width, video_cfg.height, video_cfg.fps) {
+    let mut decoder = match PlatformH264Decoder::new(video_cfg.width, video_cfg.height, video_cfg.fps) {
         Ok(dec) => dec,
         Err(err) => {
             let _ = init_tx.send(Err(err.into()));

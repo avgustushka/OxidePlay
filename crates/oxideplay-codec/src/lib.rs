@@ -1,12 +1,29 @@
-//! Hardware-accelerated Windows Media Foundation H.264 codec and BT.709 color conversion.
+//! Hardware-accelerated H.264 codecs (Windows Media Foundation & Apple VideoToolbox) and BT.709 color conversion.
 
 pub mod color;
+pub mod h264_nal;
+#[cfg(windows)]
 pub mod mf_common;
+#[cfg(windows)]
 pub mod mf_decoder;
+#[cfg(windows)]
 pub mod mf_encoder;
+#[cfg(target_os = "macos")]
+pub mod vt_common;
+#[cfg(target_os = "macos")]
+pub mod vt_decoder;
+#[cfg(target_os = "macos")]
+pub mod vt_encoder;
 
-pub use mf_decoder::MfH264Decoder;
-pub use mf_encoder::MfH264Encoder;
+#[cfg(windows)]
+pub use mf_decoder::{MfH264Decoder as PlatformH264Decoder, MfH264Decoder};
+#[cfg(windows)]
+pub use mf_encoder::{MfH264Encoder as PlatformH264Encoder, MfH264Encoder};
+
+#[cfg(target_os = "macos")]
+pub use vt_decoder::{VtH264Decoder as PlatformH264Decoder, VtH264Decoder};
+#[cfg(target_os = "macos")]
+pub use vt_encoder::{VtH264Encoder as PlatformH264Encoder, VtH264Encoder};
 
 use std::time::Duration;
 use thiserror::Error;
@@ -107,12 +124,16 @@ pub enum CodecError {
     InvalidFps(u32),
     #[error("no suitable Media Foundation MFT available: {0}")]
     NoMftAvailable(String),
+    #[cfg(windows)]
     #[error("Media Foundation error ({context}): {source}")]
     Windows {
         context: &'static str,
         #[source]
         source: windows::core::Error,
     },
+    #[cfg(target_os = "macos")]
+    #[error("VideoToolbox error ({context}): OSStatus {status}")]
+    VideoToolbox { context: &'static str, status: i32 },
     #[error("codec error: {0}")]
     Other(String),
 }

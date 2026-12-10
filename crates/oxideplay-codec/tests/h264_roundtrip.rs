@@ -1,9 +1,9 @@
-//! Integration tests for hardware/software Media Foundation H.264 encode/decode round-trip.
+//! Integration tests for hardware/software platform H.264 encode/decode round-trip.
 
 use oxideplay_capture::generate_synthetic_bgra;
 use oxideplay_codec::color::bgra_to_nv12;
 use oxideplay_codec::{
-    CodecError, MfH264Decoder, MfH264Encoder, Nv12Frame, VideoDecoder, VideoEncoder,
+    CodecError, Nv12Frame, PlatformH264Decoder, PlatformH264Encoder, VideoDecoder, VideoEncoder,
 };
 use oxideplay_proto::VideoConfig;
 
@@ -17,9 +17,9 @@ fn h264_roundtrip_encode_and_decode_animated_frames() {
         keyframe_interval_frames: 30,
     };
 
-    let mut encoder = MfH264Encoder::new(config).expect("init H.264 encoder");
+    let mut encoder = PlatformH264Encoder::new(config).expect("init H.264 encoder");
     let mut decoder =
-        MfH264Decoder::new(config.width, config.height, config.fps).expect("init H.264 decoder");
+        PlatformH264Decoder::new(config.width, config.height, config.fps).expect("init H.264 decoder");
 
     let mut nv12_buf = Vec::new();
     let mut encoded_count = 0usize;
@@ -97,9 +97,9 @@ fn dynamic_bitrate_change_mid_stream() {
         keyframe_interval_frames: 60,
     };
 
-    let mut encoder = MfH264Encoder::new(config).expect("init H.264 encoder");
+    let mut encoder = PlatformH264Encoder::new(config).expect("init H.264 encoder");
     let mut decoder =
-        MfH264Decoder::new(config.width, config.height, config.fps).expect("init H.264 decoder");
+        PlatformH264Decoder::new(config.width, config.height, config.fps).expect("init H.264 decoder");
 
     let mut nv12_buf = Vec::new();
     let mut decoded_after_change = 0usize;
@@ -154,15 +154,15 @@ fn rejects_odd_dimensions_and_recovers_on_reinit() {
         ..Default::default()
     };
     assert!(matches!(
-        MfH264Encoder::new(bad_cfg),
+        PlatformH264Encoder::new(bad_cfg),
         Err(CodecError::InvalidDimensions { .. })
     ));
     assert!(matches!(
-        MfH264Decoder::new(1280, 721, 60),
+        PlatformH264Decoder::new(1280, 721, 60),
         Err(CodecError::InvalidDimensions { .. })
     ));
 
-    // Repeated create/drop cycles must cleanly release COM/MF state.
+    // Repeated create/drop cycles must cleanly release platform codec state.
     for _ in 0..3 {
         let cfg = VideoConfig {
             width: 640,
@@ -171,7 +171,7 @@ fn rejects_odd_dimensions_and_recovers_on_reinit() {
             bitrate_bps: 3_000_000,
             keyframe_interval_frames: 60,
         };
-        let _enc = MfH264Encoder::new(cfg).expect("reinit encoder");
-        let _dec = MfH264Decoder::new(cfg.width, cfg.height, cfg.fps).expect("reinit decoder");
+        let _enc = PlatformH264Encoder::new(cfg).expect("reinit encoder");
+        let _dec = PlatformH264Decoder::new(cfg.width, cfg.height, cfg.fps).expect("reinit decoder");
     }
 }

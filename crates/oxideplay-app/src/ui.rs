@@ -89,6 +89,7 @@ pub const QUALITY_PRESETS: [PresetSpec; 4] = [
 pub enum HudAction {
     None,
     ToggleMouseLock,
+    ToggleFullscreen,
     ForceKeyframe,
     Disconnect,
 }
@@ -114,6 +115,8 @@ pub fn render_hud_overlay(
     ctx: &egui::Context,
     tel: &WindowTelemetry,
     mouse_locked: bool,
+    fullscreen: bool,
+    hide_hints: bool,
     hud: &mut HudState,
 ) -> HudAction {
     if !hud.visible {
@@ -186,7 +189,12 @@ pub fn render_hud_overlay(
                                 .size(12.0),
                         );
                     }
-                    let toggle_lbl = if hud.expanded { "F3 [-]" } else { "F3 [+]" };
+                    let toggle_lbl = match (hide_hints, hud.expanded) {
+                        (true, true) => "[-]",
+                        (true, false) => "[+]",
+                        (false, true) => "F3 [-]",
+                        (false, false) => "F3 [+]",
+                    };
                     if !mouse_locked
                         && ui
                             .small_button(egui::RichText::new(toggle_lbl).color(TEXT_SECONDARY))
@@ -272,11 +280,25 @@ pub fn render_hud_overlay(
 
                     if !mouse_locked {
                         ui.add_space(6.0);
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            let lock_btn = if hide_hints {
+                                "3D захват"
+                            } else {
+                                "3D захват (Ctrl+Alt+G)"
+                            };
                             if tel.permissions.allow_mouse
-                                && theme::secondary_button(ui, "3D захват (Ctrl+Alt+G)").clicked()
+                                && theme::secondary_button(ui, lock_btn).clicked()
                             {
                                 action = HudAction::ToggleMouseLock;
+                            }
+                            let fs_btn = match (fullscreen, hide_hints) {
+                                (true, true) => "Окно",
+                                (true, false) => "Окно (F11)",
+                                (false, true) => "Полный экран",
+                                (false, false) => "Полный экран (F11)",
+                            };
+                            if theme::secondary_button(ui, fs_btn).clicked() {
+                                action = HudAction::ToggleFullscreen;
                             }
                             if tel.rtt_ms.is_some()
                                 && theme::secondary_button(ui, "Ключевой кадр").clicked()
@@ -287,7 +309,7 @@ pub fn render_hud_overlay(
                                 action = HudAction::Disconnect;
                             }
                         });
-                    } else {
+                    } else if !hide_hints {
                         ui.add_space(4.0);
                         ui.label(
                             egui::RichText::new("Нажмите Ctrl+Alt+G, чтобы освободить курсор для кнопок HUD")
@@ -357,13 +379,13 @@ mod tests {
 
         let mut hud = HudState::default();
         let _ = ctx.run(egui::RawInput::default(), |ctx| {
-            let act = render_hud_overlay(ctx, &tel, false, &mut hud);
+            let act = render_hud_overlay(ctx, &tel, false, false, false, &mut hud);
             assert_eq!(act, HudAction::None);
         });
 
         hud.expanded = true;
         let out = ctx.run(egui::RawInput::default(), |ctx| {
-            let act = render_hud_overlay(ctx, &tel, false, &mut hud);
+            let act = render_hud_overlay(ctx, &tel, false, true, true, &mut hud);
             assert_eq!(act, HudAction::None);
         });
         assert!(!out.shapes.is_empty());

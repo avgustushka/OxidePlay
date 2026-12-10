@@ -21,36 +21,60 @@ pub const TEXT_SECONDARY: Color32 = Color32::from_rgb(148, 163, 184);
 pub const TEXT_MUTED: Color32 = Color32::from_rgb(100, 116, 139);
 pub const BORDER_SUBTLE: Color32 = Color32::from_rgb(45, 55, 76);
 
-/// Loads Windows system TrueType fonts (`Segoe UI` + `Consolas`) with Cyrillic glyph support.
+/// Loads OS system TrueType/TTC fonts with Cyrillic glyph support (`Segoe UI`/`Consolas` on Windows, San Francisco/`Arial`/`Menlo` on macOS).
 pub fn install_cyrillic_fonts(ctx: &egui::Context) -> bool {
-    let windir = std::env::var_os("WINDIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
-    let fonts_dir = windir.join("Fonts");
-
     let mut fonts = FontDefinitions::default();
     let mut loaded_proportional = false;
 
-    for candidate in ["segoeui.ttf", "arial.ttf", "tahoma.ttf"] {
-        if let Ok(bytes) = std::fs::read(fonts_dir.join(candidate)) {
+    #[cfg(windows)]
+    let (ui_candidates, mono_candidates): (Vec<PathBuf>, Vec<PathBuf>) = {
+        let windir = std::env::var_os("WINDIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+        let dir = windir.join("Fonts");
+        (
+            vec![dir.join("segoeui.ttf"), dir.join("arial.ttf"), dir.join("tahoma.ttf")],
+            vec![dir.join("consola.ttf"), dir.join("cour.ttf")],
+        )
+    };
+
+    #[cfg(target_os = "macos")]
+    let (ui_candidates, mono_candidates): (Vec<PathBuf>, Vec<PathBuf>) = (
+        vec![
+            PathBuf::from("/System/Library/Fonts/Supplemental/Arial.ttf"),
+            PathBuf::from("/System/Library/Fonts/SFNS.ttf"),
+            PathBuf::from("/System/Library/Fonts/HelveticaNeue.ttc"),
+            PathBuf::from("/Library/Fonts/Arial.ttf"),
+        ],
+        vec![
+            PathBuf::from("/System/Library/Fonts/Supplemental/Courier New.ttf"),
+            PathBuf::from("/System/Library/Fonts/Menlo.ttc"),
+        ],
+    );
+
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let (ui_candidates, mono_candidates): (Vec<PathBuf>, Vec<PathBuf>) = (Vec::new(), Vec::new());
+
+    for path in ui_candidates {
+        if let Ok(bytes) = std::fs::read(&path) {
             fonts
                 .font_data
-                .insert("windows_ui".to_string(), Arc::new(FontData::from_owned(bytes)));
+                .insert("os_ui".to_string(), Arc::new(FontData::from_owned(bytes)));
             if let Some(list) = fonts.families.get_mut(&FontFamily::Proportional) {
-                list.insert(0, "windows_ui".to_string());
+                list.insert(0, "os_ui".to_string());
             }
             loaded_proportional = true;
             break;
         }
     }
 
-    for candidate in ["consola.ttf", "cour.ttf"] {
-        if let Ok(bytes) = std::fs::read(fonts_dir.join(candidate)) {
+    for path in mono_candidates {
+        if let Ok(bytes) = std::fs::read(&path) {
             fonts
                 .font_data
-                .insert("windows_mono".to_string(), Arc::new(FontData::from_owned(bytes)));
+                .insert("os_mono".to_string(), Arc::new(FontData::from_owned(bytes)));
             if let Some(list) = fonts.families.get_mut(&FontFamily::Monospace) {
-                list.insert(0, "windows_mono".to_string());
+                list.insert(0, "os_mono".to_string());
             }
             break;
         }

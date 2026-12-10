@@ -22,7 +22,7 @@ use winit::event::{
 };
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
-use winit::window::{CursorGrabMode, Window, WindowId};
+use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
 
 /// Actions triggered from the in-stream HUD back to the client network session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,6 +53,7 @@ pub struct WindowTelemetry {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct RenderOptions {
     pub low_power: bool,
+    pub hide_hints: bool,
 }
 
 #[repr(C)]
@@ -688,6 +689,8 @@ pub(crate) struct StreamInteraction {
     pub hud: HudState,
     pub window_focused: bool,
     pub mouse_locked: bool,
+    pub fullscreen: bool,
+    pub hide_hints: bool,
     ctrl_left: bool,
     ctrl_right: bool,
     alt_left: bool,
@@ -697,7 +700,7 @@ pub(crate) struct StreamInteraction {
 }
 
 impl StreamInteraction {
-    pub fn new(hud_visible: bool) -> Self {
+    pub fn new(hud_visible: bool, hide_hints: bool) -> Self {
         Self {
             hud: HudState {
                 visible: hud_visible,
@@ -705,6 +708,8 @@ impl StreamInteraction {
             },
             window_focused: true,
             mouse_locked: false,
+            fullscreen: false,
+            hide_hints,
             ctrl_left: false,
             ctrl_right: false,
             alt_left: false,
@@ -712,6 +717,19 @@ impl StreamInteraction {
             shift_left: false,
             shift_right: false,
         }
+    }
+
+    pub fn toggle_fullscreen(&mut self, window: Option<&Window>) {
+        let Some(win) = window else {
+            return;
+        };
+        let next = !self.fullscreen;
+        win.set_fullscreen(if next {
+            Some(Fullscreen::Borderless(None))
+        } else {
+            None
+        });
+        self.fullscreen = next;
     }
 
     pub fn ctrl_held(&self) -> bool {
@@ -837,6 +855,19 @@ impl StreamInteraction {
                     return false;
                 }
 
+                // Borderless fullscreen toggle on F11 or Alt+Enter.
+                if pressed
+                    && !repeat
+                    && ((*code == KeyCode::F11 && !self.ctrl_held() && !self.alt_held())
+                        || (*code == KeyCode::Enter && self.alt_held() && !self.ctrl_held()))
+                {
+                    if let Some(tx) = input_tx {
+                        let _ = tx.try_send(InputEvent::ReleaseAll);
+                    }
+                    self.toggle_fullscreen(window);
+                    return false;
+                }
+
                 // HUD hotkeys: F3 or Ctrl+Alt+O expands/collapses; Shift+F3 toggles visibility.
                 if pressed
                     && !repeat
@@ -936,14 +967,24 @@ impl StreamInteraction {
     }
 }
 
-pub(crate) fn format_stream_window_title(tel: &WindowTelemetry, mouse_locked: bool) -> String {
+pub(crate) fn format_stream_window_title(
+    tel: &WindowTelemetry,
+    mouse_locked: bool,
+    hide_hints: bool,
+) -> String {
     let mbps = tel.stats.bitrate_kbps / 1000.0;
-    let lock_tag = if mouse_locked {
+    let lock_tag = if hide_hints {
+        if mouse_locked {
+            " | 3D ЗАХВАТ"
+        } else {
+            ""
+        }
+    } else if mouse_locked {
         " | 3D ЗАХВАТ (Ctrl+Alt+G)"
     } else if tel.permissions.allow_mouse {
-        " | Ctrl+Alt+G: 3D захват | F3: HUD"
+        " | Ctrl+Alt+G: 3D | F3: HUD | F11: Экран"
     } else {
-        " | F3: HUD"
+        " | F3: HUD | F11: Экран"
     };
     if let Some(rtt) = tel.rtt_ms {
         format!(
@@ -1074,9 +1115,11 @@ impl ApplicationHandler for Nv12WindowApp {
                 }
                 let tel_snapshot = self.telemetry.lock().map(|g| g.clone()).unwrap_or_default();
                 let locked = self.interaction.mouse_locked;
+                let fs = self.interaction.fullscreen;
+                let hide_hints = self.interaction.hide_hints;
                 let hud = &mut self.interaction.hud;
                 let full_out = egui_st.run(&win, |ctx| {
-                    hud_action = render_hud_overlay(ctx, &tel_snapshot, locked, hud);
+                    hud_action = render_hud_overlay(ctx, &tel_snapshot, locked, fs, hide_hints, hud);
                 });
                 let ppp = full_out.pixels_per_point;
                 let paint_jobs = egui_st.ctx.tessellate(full_out.shapes, ppp);
@@ -1100,6 +1143,9 @@ impl ApplicationHandler for Nv12WindowApp {
                         self.input_tx.as_ref(),
                         next,
                     );
+                }
+                HudAction::ToggleFullscreen => {
+                    self.interaction.toggle_fullscreen(Some(&win));
                 }
                 HudAction::ForceKeyframe => {
                     if let Some(tx) = &self.action_tx {
@@ -1126,7 +1172,11 @@ impl ApplicationHandler for Nv12WindowApp {
             if self.last_title_update.elapsed() >= Duration::from_millis(250) {
                 self.last_title_update = Instant::now();
                 if let Ok(tel) = self.telemetry.lock() {
-                    win.set_title(&format_stream_window_title(&tel, self.interaction.mouse_locked));
+                    win.set_title(&format_stream_window_title(
+                        &tel,
+                        self.interaction.mouse_locked,
+                        self.interaction.hide_hints,
+                    ));
                 }
             }
             return;
@@ -1231,7 +1281,7 @@ pub fn run_window(
         window: None,
         gpu: None,
         egui_state: None,
-        interaction: StreamInteraction::new(true),
+        interaction: StreamInteraction::new(true, render_opts.hide_hints),
         last_redraw: Instant::now(),
         last_title_update: Instant::now(),
     };

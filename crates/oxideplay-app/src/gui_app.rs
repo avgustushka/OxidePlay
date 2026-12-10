@@ -69,6 +69,7 @@ struct LauncherState {
     custom_relay_url: String,
     hud_default_visible: bool,
     low_power_gpu: bool,
+    hide_hints: bool,
     copied_feedback: Option<(String, Instant)>,
 
     host_ctrl: Option<HostControllerHandle>,
@@ -105,6 +106,7 @@ impl LauncherState {
             custom_relay_url: String::new(),
             hud_default_visible: true,
             low_power_gpu: false,
+            hide_hints: false,
             copied_feedback: None,
 
             host_ctrl: None,
@@ -210,6 +212,7 @@ impl LauncherState {
             gamepad_enabled: self.join_gamepad,
             abr_enabled: self.join_abr,
             low_power: self.low_power_gpu,
+            hide_hints: self.hide_hints,
         }));
     }
 
@@ -776,35 +779,42 @@ impl LauncherState {
                 &mut self.low_power_gpu,
                 "Энергосберегающий режим для слабых ПК (встройка iGPU + VSync, нужен перезапуск окна)",
             );
+            ui.checkbox(
+                &mut self.hide_hints,
+                "Скрыть подсказки клавиш в интерфейсе, HUD и заголовке окна",
+            );
         });
 
-        ui.add_space(12.0);
-        theme::card_frame().show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(
-                egui::RichText::new("Горячие клавиши и защита")
-                    .color(TEXT_PRIMARY)
-                    .strong()
-                    .size(16.0),
-            );
-            ui.add_space(8.0);
-            egui::Grid::new("oxideplay-hotkeys-grid")
-                .num_columns(2)
-                .spacing([24.0, 6.0])
-                .show(ui, |ui| {
-                    for (key, desc) in [
-                        ("F3 или Ctrl+Alt+O", "Развернуть / свернуть телеметрию и кнопки HUD"),
-                        ("Shift + F3", "Скрыть / показать оверлей HUD"),
-                        ("Ctrl + Alt + G", "Вкл / выкл 3D захват мыши (для FPS/3D-игр)"),
-                        ("Esc (без захвата)", "Отключиться и вернуться в главное меню"),
-                        ("Ctrl+Alt+Shift+Esc", "Экстренный kill-switch хоста (мгновенный разрыв + сброс ввода)"),
-                    ] {
-                        ui.label(egui::RichText::new(key).color(ACCENT_HOVER).monospace());
-                        ui.label(egui::RichText::new(desc).color(TEXT_SECONDARY));
-                        ui.end_row();
-                    }
-                });
-        });
+        if !self.hide_hints {
+            ui.add_space(12.0);
+            theme::card_frame().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(
+                    egui::RichText::new("Горячие клавиши и защита")
+                        .color(TEXT_PRIMARY)
+                        .strong()
+                        .size(16.0),
+                );
+                ui.add_space(8.0);
+                egui::Grid::new("oxideplay-hotkeys-grid")
+                    .num_columns(2)
+                    .spacing([24.0, 6.0])
+                    .show(ui, |ui| {
+                        for (key, desc) in [
+                            ("F11 или Alt + Enter", "Полноэкранный режим без рамки (вкл / выкл)"),
+                            ("F3 или Ctrl+Alt+O", "Развернуть / свернуть телеметрию и кнопки HUD"),
+                            ("Shift + F3", "Скрыть / показать оверлей HUD"),
+                            ("Ctrl + Alt + G", "Вкл / выкл 3D захват мыши (для FPS/3D-игр)"),
+                            ("Esc (без захвата)", "Отключиться и вернуться в главное меню"),
+                            ("Ctrl+Alt+Shift+Esc", "Экстренный kill-switch хоста (мгновенный разрыв + сброс ввода)"),
+                        ] {
+                            ui.label(egui::RichText::new(key).color(ACCENT_HOVER).monospace());
+                            ui.label(egui::RichText::new(desc).color(TEXT_SECONDARY));
+                            ui.end_row();
+                        }
+                    });
+            });
+        }
     }
 }
 
@@ -856,6 +866,12 @@ impl GuiWindowApp {
                 false,
             );
             stream.disconnect();
+        }
+        if self.interaction.fullscreen {
+            self.interaction.fullscreen = false;
+            if let Some(ref win) = self.window {
+                win.set_fullscreen(None);
+            }
         }
         if let Some(ref win) = self.window {
             win.set_title("OxidePlay — P2P-стриминг игр с низкой задержкой");
@@ -939,8 +955,10 @@ impl ApplicationHandler for GuiWindowApp {
                                         stream.video_height,
                                     );
                                 }
-                                self.interaction =
-                                    StreamInteraction::new(self.launcher.hud_default_visible);
+                                self.interaction = StreamInteraction::new(
+                                    self.launcher.hud_default_visible,
+                                    self.launcher.hide_hints,
+                                );
                                 self.mode = AppMode::Streaming(stream);
                             }
                             Err(err) => {
@@ -986,10 +1004,12 @@ impl ApplicationHandler for GuiWindowApp {
                         let tel_snapshot =
                             stream.telemetry.lock().map(|g| g.clone()).unwrap_or_default();
                         let locked = self.interaction.mouse_locked;
+                        let fs = self.interaction.fullscreen;
+                        let hide_hints = self.interaction.hide_hints;
                         let hud = &mut self.interaction.hud;
                         let mut hud_action = HudAction::None;
                         let full_out = egui_st.run(&win, |ctx| {
-                            hud_action = render_hud_overlay(ctx, &tel_snapshot, locked, hud);
+                            hud_action = render_hud_overlay(ctx, &tel_snapshot, locked, fs, hide_hints, hud);
                         });
                         let ppp = full_out.pixels_per_point;
                         let paint_jobs = egui_st.ctx.tessellate(full_out.shapes, ppp);
@@ -1013,6 +1033,9 @@ impl ApplicationHandler for GuiWindowApp {
                                     next,
                                 );
                             }
+                            HudAction::ToggleFullscreen => {
+                                self.interaction.toggle_fullscreen(Some(&win));
+                            }
                             HudAction::ForceKeyframe => {
                                 let _ = stream.action_tx.try_send(StreamAction::ForceKeyframe);
                             }
@@ -1027,6 +1050,7 @@ impl ApplicationHandler for GuiWindowApp {
                                 win.set_title(&format_stream_window_title(
                                     &tel,
                                     self.interaction.mouse_locked,
+                                    self.interaction.hide_hints,
                                 ));
                             }
                         }
@@ -1138,6 +1162,7 @@ pub fn run_gui(render_opts: RenderOptions) -> Result<()> {
 
     let mut launcher = LauncherState::new(monitors);
     launcher.low_power_gpu = render_opts.low_power;
+    launcher.hide_hints = render_opts.hide_hints;
 
     let mut app = GuiWindowApp {
         window: None,
@@ -1146,7 +1171,7 @@ pub fn run_gui(render_opts: RenderOptions) -> Result<()> {
         egui_state: None,
         launcher,
         mode: AppMode::Launcher,
-        interaction: StreamInteraction::new(true),
+        interaction: StreamInteraction::new(true, render_opts.hide_hints),
         last_redraw: Instant::now(),
         last_title_update: Instant::now(),
     };
