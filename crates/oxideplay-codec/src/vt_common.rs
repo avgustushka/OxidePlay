@@ -81,11 +81,9 @@ pub struct VTDecompressionOutputCallbackRecord {
 #[link(name = "CoreFoundation", kind = "framework")]
 extern "C" {
     pub static kCFBooleanTrue: CFTypeRef;
-    pub static kCFBooleanFalse: CFTypeRef;
     static kCFTypeDictionaryKeyCallBacks: u8;
     static kCFTypeDictionaryValueCallBacks: u8;
 
-    pub fn CFRetain(cf: CFTypeRef) -> CFTypeRef;
     pub fn CFRelease(cf: CFTypeRef);
     pub fn CFNumberCreate(
         allocator: CFAllocatorRef,

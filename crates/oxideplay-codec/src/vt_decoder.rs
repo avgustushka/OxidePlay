@@ -19,7 +19,7 @@ use std::collections::VecDeque;
 use std::ffi::c_void;
 use std::ptr;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use tracing::info;
 
 /// Hardware-accelerated Apple VideoToolbox H.264 decoder for macOS.
@@ -253,7 +253,7 @@ impl VideoDecoder for VtH264Decoder {
         Ok(nv12.map(|frame| DecodedFrame {
             nv12: frame,
             pts_100ns,
-            decode_time: Duration::from_nanos(t0.elapsed().as_nanos() as u64),
+            decode_time: t0.elapsed(),
         }))
     }
 }

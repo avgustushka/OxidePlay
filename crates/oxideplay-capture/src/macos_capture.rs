@@ -123,19 +123,20 @@ impl ScreenCapturer {
         let content = SCShareableContent::get()
             .map_err(|e| CaptureError::Backend(format!("SCShareableContent failed (check Screen Recording permission): {e:?}")))?;
         let displays = content.displays();
-        let display = displays
+        let target_display = displays
             .into_iter()
             .nth(config.monitor_index)
             .ok_or(CaptureError::MonitorNotFound(config.monitor_index))?;
 
-        let width = display.width();
-        let height = display.height();
+        let display_id = target_display.display_id();
+        let width = target_display.width();
+        let height = target_display.height();
         if width == 0 || height == 0 {
             return Err(CaptureError::InvalidDimensions { width, height });
         }
 
         info!(
-            display_id = display.display_id(),
+            display_id,
             width,
             height,
             target_fps = config.target_fps,
@@ -143,7 +144,7 @@ impl ScreenCapturer {
         );
 
         let filter = SCContentFilter::create()
-            .with_display(&display)
+            .with_display(&target_display)
             .with_excluding_windows(&[])
             .build()
             .map_err(|e| CaptureError::Backend(format!("SCContentFilter::build failed: {e:?}")))?;
@@ -210,7 +211,7 @@ impl ScreenCapturer {
 
     fn stop_inner(&mut self) {
         self.mailbox.close();
-        if let Some(mut stream) = self.stream.take() {
+        if let Some(stream) = self.stream.take() {
             if let Err(err) = stream.stop_capture() {
                 warn!(error = ?err, "Error stopping macOS ScreenCaptureKit stream");
             }

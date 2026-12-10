@@ -2,7 +2,7 @@
 
 use crate::h264_nal::avcc_to_annex_b;
 use crate::vt_common::{
-    cf_number_f64, cf_number_i32, check_os, kCFBooleanFalse, kCFBooleanTrue,
+    cf_number_f64, cf_number_i32, check_os, kCFBooleanTrue,
     kCMSampleAttachmentKey_NotSync, kVTCompressionPropertyKey_AllowFrameReordering,
     kVTCompressionPropertyKey_AverageBitRate, kVTCompressionPropertyKey_ExpectedFrameRate,
     kVTCompressionPropertyKey_MaxKeyFrameInterval, kVTCompressionPropertyKey_ProfileLevel,
@@ -28,7 +28,7 @@ use std::collections::VecDeque;
 use std::ffi::c_void;
 use std::ptr;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use tracing::{debug, info};
 
 struct VtEncodedSlot {
@@ -299,7 +299,7 @@ impl VideoEncoder for VtH264Encoder {
             data: pkt.data,
             is_keyframe: pkt.is_keyframe,
             pts_100ns,
-            encode_time: Duration::from_nanos(t0.elapsed().as_nanos() as u64),
+            encode_time: t0.elapsed(),
         }))
     }
 
