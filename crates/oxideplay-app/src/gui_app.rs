@@ -262,7 +262,10 @@ impl LauncherState {
                                     theme::status_badge(ui, "СТРИМ ИДЁТ", SUCCESS);
                                 }
                                 HostGuiState::PendingApproval { .. } => {
-                                    theme::status_badge(ui, "НУЖНО ОДОБРЕНИЕ", WARNING);
+                                    if theme::primary_button(ui, "НУЖНО ОДОБРЕНИЕ — открыть").clicked()
+                                    {
+                                        self.active_tab = GuiTab::Host;
+                                    }
                                 }
                                 HostGuiState::WaitingForPeer | HostGuiState::Starting => {
                                     theme::status_badge(ui, "ХОСТ ГОТОВ", ACCENT_PRIMARY);
@@ -941,7 +944,7 @@ impl ApplicationHandler for GuiWindowApp {
                                 self.mode = AppMode::Streaming(stream);
                             }
                             Err(err) => {
-                                self.launcher.join_error = Some(err.to_string());
+                                self.launcher.join_error = Some(format!("{err:#}"));
                             }
                         }
                     }

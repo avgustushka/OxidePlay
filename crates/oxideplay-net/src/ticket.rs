@@ -22,11 +22,11 @@ pub fn encode_ticket(addr: &EndpointAddr) -> Result<String, NetError> {
 
 /// Decodes and validates a room ticket back into an [`EndpointAddr`].
 pub fn decode_ticket(ticket: &str) -> Result<EndpointAddr, NetError> {
-    let trimmed = ticket.trim();
-    if trimmed.len() > MAX_TICKET_LEN {
+    let cleaned: String = ticket.chars().filter(|c| !c.is_whitespace()).collect();
+    if cleaned.len() > MAX_TICKET_LEN {
         return Err(NetError::Ticket("ticket exceeds maximum allowed length".to_string()));
     }
-    let b64 = trimmed
+    let b64 = cleaned
         .strip_prefix(TICKET_PREFIX)
         .ok_or_else(|| NetError::Ticket("missing oxideplay1: ticket prefix".to_string()))?;
     if b64.is_empty() {
@@ -100,5 +100,16 @@ mod tests {
         let huge = format!("{TICKET_PREFIX}{}", "A".repeat(MAX_TICKET_LEN + 1));
         assert!(matches!(decode_ticket(&huge), Err(NetError::Ticket(_))));
         assert!(matches!(decode_ticket("bad:abc"), Err(NetError::Ticket(_))));
+    }
+
+    #[test]
+    fn ticket_ignores_embedded_whitespace_and_newlines() {
+        let key = iroh::SecretKey::from_bytes(&[7u8; 32]).public();
+        let addr = EndpointAddr::new(key);
+        let raw = encode_ticket(&addr).unwrap();
+        let midpoint = raw.len() / 2;
+        let wrapped = format!("  {}\r\n  {}  \n", &raw[..midpoint], &raw[midpoint..]);
+        let decoded = decode_ticket(&wrapped).unwrap();
+        assert_eq!(decoded.id, key);
     }
 }

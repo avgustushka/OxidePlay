@@ -17,7 +17,8 @@ use tokio::io::AsyncWriteExt;
 use tokio::sync::Mutex;
 use tracing::{debug, info, warn};
 
-const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+const APPROVAL_WAIT_TIMEOUT: Duration = Duration::from_secs(60);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const ONLINE_WAIT_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -377,9 +378,9 @@ impl ClientEndpoint {
         )
         .await?;
 
-        let welcome = tokio::time::timeout(HANDSHAKE_TIMEOUT, read_control_from(&mut rx))
+        let welcome = tokio::time::timeout(APPROVAL_WAIT_TIMEOUT, read_control_from(&mut rx))
             .await
-            .map_err(|_| NetError::Timeout("read Welcome handshake"))??;
+            .map_err(|_| NetError::Timeout("waiting for host approval (60s)"))??;
 
         match welcome {
             ControlMsg::Welcome {

@@ -2010,29 +2010,29 @@ fn connect_client_for_gui(
     opts: ClientOptions,
     cancel_flag: Arc<AtomicBool>,
 ) -> Result<ActiveClientStream> {
-    let pin = parse_pin(&opts.pin).context("Invalid 6-digit PIN")?;
+    let pin = parse_pin(&opts.pin).context("Неверный 6-значный PIN")?;
     let net_cfg = build_net_config(opts.relay, opts.local_only);
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
-        .context("create tokio runtime")?;
+        .context("Ошибка создания сетевого потока")?;
 
     let client = rt
         .block_on(ClientEndpoint::bind(net_cfg))
-        .context("bind client endpoint")?;
+        .context("Ошибка запуска сетевого узла")?;
     if cancel_flag.load(Ordering::Acquire) {
         rt.block_on(client.close());
-        anyhow::bail!("connection cancelled");
+        anyhow::bail!("Подключение отменено");
     }
 
     let session = rt.block_on(async {
         tokio::select! {
-            res = client.connect(&opts.ticket, pin, opts.name) => res.context("connect to host"),
+            res = client.connect(&opts.ticket, pin, opts.name) => res.context("Не удалось подключиться к хосту"),
             _ = async {
                 while !cancel_flag.load(Ordering::Acquire) {
                     tokio::time::sleep(Duration::from_millis(50)).await;
                 }
-            } => Err(anyhow::anyhow!("connection cancelled")),
+            } => Err(anyhow::anyhow!("Подключение отменено")),
         }
     });
     let session = match session {
@@ -2044,9 +2044,9 @@ fn connect_client_for_gui(
     };
 
     if cancel_flag.load(Ordering::Acquire) {
-        session.transport.close("cancelled");
+        session.transport.close("отменено");
         rt.block_on(client.close());
-        anyhow::bail!("connection cancelled");
+        anyhow::bail!("Подключение отменено");
     }
 
     let video_cfg = session.video_config;
