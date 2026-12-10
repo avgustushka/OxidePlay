@@ -239,7 +239,7 @@ impl InputBackend for MacosInputBackend {
                 },
                 K_CG_MOUSE_BUTTON_CENTER,
             ),
-            MouseButton::X1 => (
+            MouseButton::Back => (
                 if pressed {
                     K_CG_EVENT_OTHER_MOUSE_DOWN
                 } else {
@@ -247,7 +247,7 @@ impl InputBackend for MacosInputBackend {
                 },
                 3,
             ),
-            MouseButton::X2 => (
+            MouseButton::Forward => (
                 if pressed {
                     K_CG_EVENT_OTHER_MOUSE_DOWN
                 } else {
