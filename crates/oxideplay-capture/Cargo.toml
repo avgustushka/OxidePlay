@@ -1,0 +1,10 @@
+[package]
+name = "oxideplay-capture"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror = { workspace = true }
+tracing = { workspace = true }
+windows-capture = { workspace = true }

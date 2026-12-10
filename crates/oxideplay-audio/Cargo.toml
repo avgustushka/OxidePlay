@@ -1,0 +1,12 @@
+[package]
+name = "oxideplay-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+cpal = { workspace = true }
+oxideplay-proto = { workspace = true }
+rusty-opus = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }

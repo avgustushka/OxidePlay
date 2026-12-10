@@ -1,0 +1,60 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/oxideplay-proto",
+    "crates/oxideplay-net",
+    "crates/oxideplay-input",
+    "crates/oxideplay-capture",
+    "crates/oxideplay-codec",
+    "crates/oxideplay-audio",
+    "crates/oxideplay-app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Native Rust P2P low-latency game streaming host & client for Windows"
+rust-version = "1.80"
+repository = "https://github.com/avgustushka/OxidePlay"
+keywords = ["streaming", "game-streaming", "p2p", "quic", "h264"]
+categories = ["multimedia::video", "network-programming"]
+
+[workspace.dependencies]
+anyhow = "1"
+base64 = "0.22"
+bytemuck = { version = "1", features = ["derive"] }
+bytes = "1"
+clap = { version = "4", features = ["derive"] }
+cpal = "0.17"
+egui = "0.31"
+egui-wgpu = "0.31"
+egui-winit = "0.31"
+gilrs = "0.11"
+iroh = { version = "1", default-features = false, features = ["tls-ring"] }
+pollster = "0.4"
+rand = "0.9"
+rusty-opus = "1"
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "sync", "time", "io-util"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+vigem-client = "0.1"
+wgpu = "24"
+windows = "0.58"
+windows-capture = "2.0"
+winit = "0.30"
+
+oxideplay-proto = { path = "crates/oxideplay-proto" }
+oxideplay-net = { path = "crates/oxideplay-net" }
+oxideplay-input = { path = "crates/oxideplay-input" }
+oxideplay-capture = { path = "crates/oxideplay-capture" }
+oxideplay-codec = { path = "crates/oxideplay-codec" }
+oxideplay-audio = { path = "crates/oxideplay-audio" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

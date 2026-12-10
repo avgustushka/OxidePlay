@@ -1,0 +1,34 @@
+[package]
+name = "oxideplay-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[[bin]]
+name = "oxideplay"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = { workspace = true }
+bytemuck = { workspace = true }
+clap = { workspace = true }
+egui = { workspace = true }
+egui-wgpu = { workspace = true }
+egui-winit = { workspace = true }
+oxideplay-audio = { workspace = true }
+oxideplay-capture = { workspace = true }
+oxideplay-codec = { workspace = true }
+oxideplay-input = { workspace = true }
+oxideplay-net = { workspace = true }
+oxideplay-proto = { workspace = true }
+pollster = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+wgpu = { workspace = true }
+winit = { workspace = true }
