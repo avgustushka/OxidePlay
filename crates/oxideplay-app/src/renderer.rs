@@ -123,6 +123,7 @@ pub(crate) struct GpuState {
     pub video_width: u32,
     pub video_height: u32,
     egui_renderer: egui_wgpu::Renderer,
+    last_reconfigure: Instant,
 }
 
 impl GpuState {
@@ -252,6 +253,7 @@ impl GpuState {
             video_width: video_width.max(2),
             video_height: video_height.max(2),
             egui_renderer,
+            last_reconfigure: Instant::now(),
         })
     }
 
@@ -353,6 +355,9 @@ impl GpuState {
         draw_video: bool,
         egui_input: Option<EguiRenderInput<'_>>,
     ) -> Result<()> {
+        if self.config.width == 0 || self.config.height == 0 {
+            return Ok(());
+        }
         let output = match self.surface.get_current_texture() {
             Ok(tex) => tex,
             Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
@@ -362,6 +367,7 @@ impl GpuState {
             Err(wgpu::SurfaceError::Timeout) => return Ok(()),
             Err(err) => return Err(err.into()),
         };
+        let suboptimal = output.suboptimal;
 
         let view = output
             .texture
@@ -450,6 +456,11 @@ impl GpuState {
             let _ = extra_cmds;
             self.queue.submit(std::iter::once(encoder.finish()));
             output.present();
+        }
+
+        if suboptimal && self.last_reconfigure.elapsed() >= Duration::from_millis(500) {
+            self.last_reconfigure = Instant::now();
+            self.surface.configure(&self.device, &self.config);
         }
 
         Ok(())
@@ -697,6 +708,8 @@ pub(crate) struct StreamInteraction {
     alt_right: bool,
     shift_left: bool,
     shift_right: bool,
+    last_abs_sent: Option<(u16, u16, Instant)>,
+    latest_cursor_norm: Option<(u16, u16)>,
 }
 
 impl StreamInteraction {
@@ -716,6 +729,8 @@ impl StreamInteraction {
             alt_right: false,
             shift_left: false,
             shift_right: false,
+            last_abs_sent: None,
+            latest_cursor_norm: None,
         }
     }
 
@@ -910,8 +925,20 @@ impl StreamInteraction {
                         gpu.video_width,
                         gpu.video_height,
                     ) {
-                        if let Some(tx) = input_tx {
-                            let _ = tx.try_send(InputEvent::MouseMoveAbsolute { x_norm, y_norm });
+                        self.latest_cursor_norm = Some((x_norm, y_norm));
+                        let now = Instant::now();
+                        let should_send = match self.last_abs_sent {
+                            None => true,
+                            Some((px, py, at)) => {
+                                (x_norm, y_norm) != (px, py)
+                                    && now.saturating_duration_since(at) >= Duration::from_millis(8)
+                            }
+                        };
+                        if should_send {
+                            if let Some(tx) = input_tx {
+                                let _ = tx.try_send(InputEvent::MouseMoveAbsolute { x_norm, y_norm });
+                                self.last_abs_sent = Some((x_norm, y_norm, now));
+                            }
                         }
                     }
                 }
@@ -920,6 +947,21 @@ impl StreamInteraction {
                 if self.window_focused && (!egui_wants_ptr && !egui_consumed || self.mouse_locked) {
                     if let Some(btn) = map_winit_mouse_button(*button) {
                         if let Some(tx) = input_tx {
+                            if !self.mouse_locked {
+                                if let Some((cx, cy)) = self.latest_cursor_norm {
+                                    let needs_flush = self
+                                        .last_abs_sent
+                                        .map(|(px, py, _)| (px, py) != (cx, cy))
+                                        .unwrap_or(true);
+                                    if needs_flush {
+                                        let _ = tx.try_send(InputEvent::MouseMoveAbsolute {
+                                            x_norm: cx,
+                                            y_norm: cy,
+                                        });
+                                        self.last_abs_sent = Some((cx, cy, Instant::now()));
+                                    }
+                                }
+                            }
                             let _ = tx.try_send(InputEvent::MouseButton {
                                 button: btn,
                                 pressed: *state == ElementState::Pressed,

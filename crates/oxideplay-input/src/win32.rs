@@ -3,8 +3,16 @@
 use crate::gamepad::VigemGamepadManager;
 use crate::{InputBackend, InputError, MonitorRect};
 use oxideplay_proto::{GamepadState, MouseButton};
+use std::ffi::c_void;
 use std::mem::size_of;
-use windows::Win32::Foundation::{BOOL, LPARAM, RECT};
+use std::sync::atomic::{AtomicIsize, AtomicU64, Ordering};
+use std::sync::mpsc;
+use std::sync::Arc;
+use std::thread::{self, JoinHandle};
+use std::time::Instant;
+use tracing::{debug, warn};
+use windows::core::w;
+use windows::Win32::Foundation::{BOOL, HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
 };
@@ -16,10 +24,18 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     MOUSEEVENTF_VIRTUALDESK, MOUSEEVENTF_WHEEL, MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, MOUSEINPUT,
     MOUSE_EVENT_FLAGS, VIRTUAL_KEY,
 };
-use windows::Win32::UI::WindowsAndMessaging::{
-    GetSystemMetrics, SM_CXSCREEN, SM_CXVIRTUALSCREEN, SM_CYSCREEN, SM_CYVIRTUALSCREEN,
-    SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, XBUTTON1, XBUTTON2,
+use windows::Win32::UI::Input::{
+    GetRawInputData, RegisterRawInputDevices, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE,
+    RAWINPUTHEADER, RIDEV_INPUTSINK, RID_INPUT, RIM_TYPEMOUSE,
 };
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreateWindowExW, DestroyWindow, DispatchMessageW, GetMessageW, GetSystemMetrics, PostMessageW,
+    HWND_MESSAGE, MSG, SM_CXSCREEN, SM_CXVIRTUALSCREEN, SM_CYSCREEN, SM_CYVIRTUALSCREEN,
+    SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_INPUT,
+    XBUTTON1, XBUTTON2,
+};
+
+const HOST_MOUSE_YIELD_MS: u64 = 400;
 
 /// Queries the virtual-desktop bounding rectangle for monitor `index` (`0` = primary/first).
 pub fn monitor_rect_by_index(index: usize) -> MonitorRect {
@@ -93,10 +109,172 @@ pub fn map_monitor_norm_to_virtual(
     (vdx, vdy)
 }
 
+/// Non-blocking Win32 Raw Input observer tracking real hardware mouse activity on the host.
+///
+/// Synthetic `SendInput` events arrive with a null `hDevice` handle, and game cursor warps via
+/// `SetCursorPos` generate no `WM_INPUT` at all, letting us prioritize physical host mouse motion
+/// cleanly without cursor tug-of-war.
+struct PhysicalMouseTracker {
+    origin: Instant,
+    last_phys_move_ms: Arc<AtomicU64>,
+    hwnd_raw: Arc<AtomicIsize>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl PhysicalMouseTracker {
+    fn new() -> Self {
+        let origin = Instant::now();
+        let last_phys_move_ms = Arc::new(AtomicU64::new(0));
+        let hwnd_raw = Arc::new(AtomicIsize::new(0));
+
+        let t_move = Arc::clone(&last_phys_move_ms);
+        let t_hwnd = Arc::clone(&hwnd_raw);
+        let (ready_tx, ready_rx) = mpsc::sync_channel::<bool>(1);
+
+        let thread = match thread::Builder::new()
+            .name("oxideplay-host-mouse-mon".to_string())
+            .spawn(move || {
+                run_physical_mouse_loop(origin, t_move, t_hwnd, ready_tx);
+            }) {
+            Ok(h) => {
+                let _ = ready_rx.recv();
+                Some(h)
+            }
+            Err(err) => {
+                warn!(error = %err, "Failed to spawn host physical mouse tracker thread");
+                None
+            }
+        };
+
+        Self {
+            origin,
+            last_phys_move_ms,
+            hwnd_raw,
+            thread,
+        }
+    }
+
+    fn is_host_mouse_active(&self, yield_ms: u64) -> bool {
+        let last = self.last_phys_move_ms.load(Ordering::Acquire);
+        if last == 0 {
+            return false;
+        }
+        let now_ms = self.origin.elapsed().as_millis().max(1) as u64;
+        now_ms.saturating_sub(last) < yield_ms
+    }
+}
+
+impl Drop for PhysicalMouseTracker {
+    fn drop(&mut self) {
+        let raw = self.hwnd_raw.swap(0, Ordering::AcqRel);
+        if raw != 0 {
+            unsafe {
+                let _ = PostMessageW(HWND(raw as *mut c_void), WM_APP, WPARAM(0), LPARAM(0));
+            }
+        }
+        if let Some(handle) = self.thread.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+fn run_physical_mouse_loop(
+    origin: Instant,
+    last_phys_move_ms: Arc<AtomicU64>,
+    hwnd_raw: Arc<AtomicIsize>,
+    ready_tx: mpsc::SyncSender<bool>,
+) {
+    let hwnd = match unsafe {
+        CreateWindowExW(
+            WINDOW_EX_STYLE(0),
+            w!("STATIC"),
+            w!(""),
+            WINDOW_STYLE(0),
+            0,
+            0,
+            0,
+            0,
+            HWND_MESSAGE,
+            None,
+            None,
+            None,
+        )
+    } {
+        Ok(h) if !h.0.is_null() => h,
+        Ok(_) => {
+            warn!("CreateWindowExW(HWND_MESSAGE) returned null HWND for Raw Input mouse tracker");
+            let _ = ready_tx.send(false);
+            return;
+        }
+        Err(err) => {
+            warn!(error = %err, "Failed to create HWND_MESSAGE for Raw Input mouse tracker");
+            let _ = ready_tx.send(false);
+            return;
+        }
+    };
+
+    let rid = RAWINPUTDEVICE {
+        usUsagePage: 0x01, // HID_USAGE_PAGE_GENERIC
+        usUsage: 0x02,     // HID_USAGE_GENERIC_MOUSE
+        dwFlags: RIDEV_INPUTSINK,
+        hwndTarget: hwnd,
+    };
+
+    if let Err(err) = unsafe { RegisterRawInputDevices(&[rid], size_of::<RAWINPUTDEVICE>() as u32) } {
+        warn!(error = %err, "RegisterRawInputDevices(mouse) failed; physical mouse yield disabled");
+        unsafe {
+            let _ = DestroyWindow(hwnd);
+        }
+        let _ = ready_tx.send(false);
+        return;
+    }
+
+    hwnd_raw.store(hwnd.0 as isize, Ordering::Release);
+    let _ = ready_tx.send(true);
+    debug!("Started host physical mouse Raw Input priority tracker");
+
+    let mut msg = MSG::default();
+    loop {
+        let res = unsafe { GetMessageW(&mut msg, None, 0, 0) }.0;
+        if res <= 0 || msg.message == WM_APP {
+            break;
+        }
+        if msg.message == WM_INPUT {
+            let mut raw = RAWINPUT::default();
+            let mut size = size_of::<RAWINPUT>() as u32;
+            let bytes = unsafe {
+                GetRawInputData(
+                    HRAWINPUT(msg.lParam.0 as *mut c_void),
+                    RID_INPUT,
+                    Some((&mut raw as *mut RAWINPUT).cast::<c_void>()),
+                    &mut size,
+                    size_of::<RAWINPUTHEADER>() as u32,
+                )
+            };
+            if bytes != u32::MAX && raw.header.dwType == RIM_TYPEMOUSE.0 && !raw.header.hDevice.is_invalid() {
+                let mouse = unsafe { raw.data.mouse };
+                if mouse.lLastX != 0 || mouse.lLastY != 0 {
+                    let ms = origin.elapsed().as_millis().max(1) as u64;
+                    last_phys_move_ms.store(ms, Ordering::Release);
+                }
+            }
+        }
+        unsafe {
+            let _ = DispatchMessageW(&msg);
+        }
+    }
+
+    hwnd_raw.store(0, Ordering::Release);
+    unsafe {
+        let _ = DestroyWindow(hwnd);
+    }
+}
+
 /// Windows `SendInput` + ViGEmBus-backed [`InputBackend`].
 pub struct Win32InputBackend {
     monitor: MonitorRect,
     gamepad: VigemGamepadManager,
+    physical_mouse: PhysicalMouseTracker,
 }
 
 impl Win32InputBackend {
@@ -105,6 +283,7 @@ impl Win32InputBackend {
         Self {
             monitor,
             gamepad: VigemGamepadManager::new(),
+            physical_mouse: PhysicalMouseTracker::new(),
         }
     }
 
@@ -145,6 +324,9 @@ impl InputBackend for Win32InputBackend {
     }
 
     fn send_mouse_abs(&mut self, x_norm: u16, y_norm: u16) -> Result<(), InputError> {
+        if self.physical_mouse.is_host_mouse_active(HOST_MOUSE_YIELD_MS) {
+            return Ok(());
+        }
         let vx = unsafe { GetSystemMetrics(SM_XVIRTUALSCREEN) };
         let vy = unsafe { GetSystemMetrics(SM_YVIRTUALSCREEN) };
         let vw = unsafe { GetSystemMetrics(SM_CXVIRTUALSCREEN) };
@@ -168,6 +350,9 @@ impl InputBackend for Win32InputBackend {
     }
 
     fn send_mouse_rel(&mut self, dx: i16, dy: i16) -> Result<(), InputError> {
+        if self.physical_mouse.is_host_mouse_active(HOST_MOUSE_YIELD_MS) {
+            return Ok(());
+        }
         if dx == 0 && dy == 0 {
             return Ok(());
         }
@@ -281,5 +466,12 @@ mod tests {
         assert_eq!(y0, 0);
         assert_eq!(x1, 65535);
         assert_eq!(y1, 65535);
+    }
+
+    #[test]
+    fn physical_mouse_tracker_starts_idle_and_drops_cleanly() {
+        let tracker = PhysicalMouseTracker::new();
+        assert!(!tracker.is_host_mouse_active(HOST_MOUSE_YIELD_MS));
+        drop(tracker);
     }
 }

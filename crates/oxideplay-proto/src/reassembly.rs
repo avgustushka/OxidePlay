@@ -7,9 +7,9 @@ use crate::{
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-const MAX_INFLIGHT_FRAMES: usize = 4;
-const STALE_PARTIAL_TIMEOUT: Duration = Duration::from_millis(150);
-const PLI_COOLDOWN: Duration = Duration::from_millis(250);
+const MAX_INFLIGHT_FRAMES: usize = 8;
+const STALE_PARTIAL_TIMEOUT: Duration = Duration::from_millis(200);
+const PLI_COOLDOWN: Duration = Duration::from_millis(400);
 
 /// Splits an encoded video frame into MTU-bounded datagrams prefixed with [`FrameChunkHeader`].
 pub fn fragment_frame(
@@ -152,12 +152,28 @@ impl FrameReassembler {
             }
         }
 
+        if self.awaiting_keyframe && !hdr.is_keyframe() {
+            // Drop orphan P-frame chunks early while waiting for an IDR so they cannot
+            // evict an in-flight IDR keyframe or inflate dropped_frames for ABR.
+            let request_keyframe = self.maybe_trigger_pli(now);
+            return Ok(ReassemblyOutcome {
+                completed: None,
+                request_keyframe,
+            });
+        }
+
         let mut want_pli = false;
 
-        // Bound in-flight map size against jitter/DoS by evicting the oldest frame.
+        // Bound in-flight map size against jitter/DoS by evicting the oldest non-keyframe first.
         if !self.inflight.contains_key(&hdr.frame_id) {
             while self.inflight.len() >= MAX_INFLIGHT_FRAMES {
-                if let Some((&oldest_id, _)) = self.inflight.iter().next() {
+                let evict_id = self
+                    .inflight
+                    .iter()
+                    .find(|(_, p)| !p.is_keyframe)
+                    .map(|(&id, _)| id)
+                    .or_else(|| self.inflight.keys().next().copied());
+                if let Some(oldest_id) = evict_id {
                     self.inflight.remove(&oldest_id);
                     self.stats.dropped_frames = self.stats.dropped_frames.saturating_add(1);
                     self.awaiting_keyframe = true;
@@ -235,6 +251,19 @@ impl FrameReassembler {
             .inflight
             .remove(&hdr.frame_id)
             .expect("completed entry must exist");
+
+        // Never let a newer tiny P-frame evict an older in-flight IDR keyframe.
+        if !partial.is_keyframe
+            && self
+                .inflight
+                .iter()
+                .any(|(&id, p)| is_frame_older(id, hdr.frame_id) && p.is_keyframe)
+        {
+            return Ok(ReassemblyOutcome {
+                completed: None,
+                request_keyframe: false,
+            });
+        }
 
         // Evict any older incomplete frames since a newer frame completed.
         let older_ids: Vec<u32> = self
@@ -428,15 +457,61 @@ mod tests {
     fn stale_timeout_evicts_and_triggers_pli() {
         let mut reassembler = FrameReassembler::new();
         let t0 = Instant::now();
-        let pf = fragment_frame(10, 1000, false, VideoCodec::H264, &[9u8; 2500], 1200).unwrap();
-        reassembler.push_datagram(&pf[0], t0).unwrap();
+        let kf = fragment_frame(10, 1000, true, VideoCodec::H264, &[9u8; 2500], 1200).unwrap();
+        reassembler.push_datagram(&kf[0], t0).unwrap();
 
-        assert!(!reassembler.poll_timeout(t0 + Duration::from_millis(50)));
-        assert!(reassembler.poll_timeout(t0 + Duration::from_millis(200)));
-        // Second call within cooldown should be rate-limited.
-        assert!(!reassembler.poll_timeout(t0 + Duration::from_millis(250)));
+        assert!(!reassembler.poll_timeout(t0 + Duration::from_millis(100)));
+        assert!(reassembler.poll_timeout(t0 + Duration::from_millis(250)));
+        // Second call within 400 ms cooldown should be rate-limited.
+        assert!(!reassembler.poll_timeout(t0 + Duration::from_millis(350)));
         assert_eq!(reassembler.stats().dropped_frames, 1);
         assert_eq!(reassembler.stats().pli_requests, 1);
+    }
+
+    #[test]
+    fn pframe_does_not_evict_inflight_keyframe_while_awaiting_idr() {
+        let mut reassembler = FrameReassembler::new();
+        let t0 = Instant::now();
+
+        // Large IDR keyframe split across several chunks; deliver first half first.
+        let kf = fragment_frame(1, 1000, true, VideoCodec::H264, &[7u8; 5000], 1200).unwrap();
+        assert_eq!(kf.len(), 5);
+        for c in &kf[..3] {
+            let out = reassembler.push_datagram(c, t0).unwrap();
+            assert!(out.completed.is_none());
+        }
+
+        // Push a burst of subsequent P-frames while still awaiting the IDR.
+        for fid in 2..=12u32 {
+            let pf = fragment_frame(
+                fid,
+                u64::from(fid) * 16_666,
+                false,
+                VideoCodec::H264,
+                &[fid as u8; 500],
+                1200,
+            )
+            .unwrap();
+            let out = reassembler
+                .push_datagram(&pf[0], t0 + Duration::from_millis(u64::from(fid) * 2))
+                .unwrap();
+            assert!(out.completed.is_none());
+        }
+        assert_eq!(reassembler.stats().dropped_frames, 0);
+
+        // Remaining chunks of IDR arrive and must assemble cleanly.
+        let out4 = reassembler
+            .push_datagram(&kf[3], t0 + Duration::from_millis(30))
+            .unwrap();
+        assert!(out4.completed.is_none());
+        let out5 = reassembler
+            .push_datagram(&kf[4], t0 + Duration::from_millis(31))
+            .unwrap();
+        let completed = out5.completed.expect("IDR must survive orphan P-frames");
+        assert_eq!(completed.frame_id, 1);
+        assert!(completed.is_keyframe);
+        assert!(!reassembler.is_awaiting_keyframe());
+        assert_eq!(reassembler.stats().dropped_frames, 0);
     }
 
     #[test]

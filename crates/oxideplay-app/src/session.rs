@@ -951,8 +951,9 @@ async fn serve_host_session(
         let Some(pkt) = pkt_rx.recv().await else {
             break;
         };
-        if let Err(err) =
-            transport.send_video_frame(pkt.frame_id, pkt.pts_us, pkt.is_keyframe, &pkt.data)
+        if let Err(err) = transport
+            .send_video_frame_paced(pkt.frame_id, pkt.pts_us, pkt.is_keyframe, &pkt.data)
+            .await
         {
             warn!(error = %err, "Failed sending video datagram");
             break;
@@ -1253,8 +1254,9 @@ async fn run_client_session(
         let in_transport = transport.clone();
         let in_running = Arc::clone(&running);
         tokio::spawn(async move {
+            let mut pending: Option<InputEvent> = None;
             while in_running.load(Ordering::Acquire) {
-                let Some(ev) = rx.recv().await else {
+                let Some(ev) = recv_coalesced_input_event(&mut rx, &mut pending).await else {
                     break;
                 };
                 if in_transport.send_control(&ControlMsg::Input(ev)).await.is_err() {
@@ -1393,7 +1395,13 @@ async fn run_client_session(
                         pli_requests_delta: pli_delta,
                         audio_underruns_delta: underruns_delta,
                     }) {
-                        info!(bitrate_bps = new_bps, "ABR adjusting stream bitrate");
+                        info!(
+                            bitrate_bps = new_bps,
+                            dropped_delta,
+                            pli_delta,
+                            rtt_ms = ?rtt_ms,
+                            "ABR adjusting stream bitrate"
+                        );
                         let _ = transport.send_control(&ControlMsg::BitrateHint(new_bps)).await;
                     }
                 }
@@ -2150,4 +2158,100 @@ fn connect_client_for_gui(
         _gamepad_guard: gamepad_guard,
         net_thread: Some(net_thread),
     })
+}
+
+async fn recv_coalesced_input_event(
+    rx: &mut mpsc::Receiver<InputEvent>,
+    pending: &mut Option<InputEvent>,
+) -> Option<InputEvent> {
+    let first = match pending.take() {
+        Some(ev) => ev,
+        None => rx.recv().await?,
+    };
+
+    match first {
+        InputEvent::MouseMoveAbsolute { mut x_norm, mut y_norm } => {
+            while let Ok(next) = rx.try_recv() {
+                match next {
+                    InputEvent::MouseMoveAbsolute {
+                        x_norm: nx,
+                        y_norm: ny,
+                    } => {
+                        x_norm = nx;
+                        y_norm = ny;
+                    }
+                    other => {
+                        *pending = Some(other);
+                        break;
+                    }
+                }
+            }
+            Some(InputEvent::MouseMoveAbsolute { x_norm, y_norm })
+        }
+        InputEvent::MouseMoveRelative { mut dx, mut dy } => {
+            while let Ok(next) = rx.try_recv() {
+                match next {
+                    InputEvent::MouseMoveRelative { dx: ndx, dy: ndy } => {
+                        dx = dx.saturating_add(ndx);
+                        dy = dy.saturating_add(ndy);
+                    }
+                    other => {
+                        *pending = Some(other);
+                        break;
+                    }
+                }
+            }
+            Some(InputEvent::MouseMoveRelative { dx, dy })
+        }
+        other => Some(other),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use oxideplay_proto::MouseButton;
+
+    #[tokio::test]
+    async fn coalesce_input_events_collapses_moves_preserving_clicks() {
+        let (tx, mut rx) = mpsc::channel(16);
+        tx.send(InputEvent::MouseMoveAbsolute { x_norm: 100, y_norm: 100 })
+            .await
+            .unwrap();
+        tx.send(InputEvent::MouseMoveAbsolute { x_norm: 200, y_norm: 250 })
+            .await
+            .unwrap();
+        tx.send(InputEvent::MouseButton {
+            button: MouseButton::Left,
+            pressed: true,
+        })
+        .await
+        .unwrap();
+        tx.send(InputEvent::MouseMoveRelative { dx: 10, dy: -5 })
+            .await
+            .unwrap();
+        tx.send(InputEvent::MouseMoveRelative { dx: 15, dy: 20 })
+            .await
+            .unwrap();
+
+        let mut pending = None;
+        assert_eq!(
+            recv_coalesced_input_event(&mut rx, &mut pending).await,
+            Some(InputEvent::MouseMoveAbsolute {
+                x_norm: 200,
+                y_norm: 250
+            })
+        );
+        assert_eq!(
+            recv_coalesced_input_event(&mut rx, &mut pending).await,
+            Some(InputEvent::MouseButton {
+                button: MouseButton::Left,
+                pressed: true
+            })
+        );
+        assert_eq!(
+            recv_coalesced_input_event(&mut rx, &mut pending).await,
+            Some(InputEvent::MouseMoveRelative { dx: 25, dy: 15 })
+        );
+    }
 }

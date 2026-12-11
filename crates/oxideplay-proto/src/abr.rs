@@ -22,19 +22,19 @@ pub struct AbrConfig {
 }
 
 impl AbrConfig {
-    /// Builds balanced Stage 5 ABR defaults targeting `target_bitrate_bps`.
+    /// Builds balanced ABR defaults targeting `target_bitrate_bps` while keeping a usable quality floor.
     pub fn for_target(target_bitrate_bps: u32) -> Self {
         let max_bps = target_bitrate_bps.clamp(VIDEO_MIN_BITRATE_BPS, VIDEO_MAX_BITRATE_BPS);
-        let min_bps = VIDEO_MIN_BITRATE_BPS.min(max_bps);
+        let min_bps = (max_bps / 5).clamp(2_000_000, 4_000_000).min(max_bps);
         Self {
             min_bitrate_bps: min_bps,
             max_bitrate_bps: max_bps,
             initial_bitrate_bps: max_bps,
             eval_interval: Duration::from_secs(1),
-            decrease_factor: 0.75,
-            increase_step_bps: 500_000,
-            rtt_spike_threshold_ms: 35.0,
-            stable_intervals_before_increase: 3,
+            decrease_factor: 0.85,
+            increase_step_bps: (max_bps / 10).max(500_000),
+            rtt_spike_threshold_ms: 60.0,
+            stable_intervals_before_increase: 2,
         }
     }
 }
@@ -97,7 +97,7 @@ impl AbrController {
 
     /// Evaluates network telemetry and optionally returns a new target bitrate (in bps).
     pub fn observe(&mut self, sample: NetworkSample) -> Option<u32> {
-        let severe_loss = sample.dropped_frames_delta >= 2 || sample.pli_requests_delta >= 2;
+        let severe_loss = sample.dropped_frames_delta >= 5 || sample.pli_requests_delta >= 3;
         if let Some(prev_eval) = self.last_eval {
             if !severe_loss
                 && sample.now.saturating_duration_since(prev_eval) < self.config.eval_interval
@@ -127,9 +127,11 @@ impl AbrController {
             _ => 0.0,
         };
 
-        let congestion = sample.dropped_frames_delta > 0
-            || sample.pli_requests_delta > 0
-            || sample.audio_underruns_delta >= 2
+        // Audio underruns are explicitly ignored: host silence stops WASAPI loopback packets
+        // legitimately and must never throttle video quality.
+        let _ = sample.audio_underruns_delta;
+        let congestion = sample.dropped_frames_delta >= 2
+            || sample.pli_requests_delta >= 2
             || rtt_spike_ms >= self.config.rtt_spike_threshold_ms;
 
         let prev_bps = self.current_bitrate_bps;
@@ -155,7 +157,6 @@ impl AbrController {
 
         let healthy = sample.dropped_frames_delta == 0
             && sample.pli_requests_delta == 0
-            && sample.audio_underruns_delta == 0
             && rtt_spike_ms < (self.config.rtt_spike_threshold_ms * 0.5);
 
         if healthy {
@@ -207,31 +208,31 @@ mod tests {
             .observe(NetworkSample {
                 now: t0,
                 rtt_ms: Some(12.0),
-                dropped_frames_delta: 1,
+                dropped_frames_delta: 2,
                 pli_requests_delta: 0,
                 audio_underruns_delta: 0,
             })
             .expect("first decrease");
-        assert_eq!(b1, 6_000_000);
+        assert_eq!(b1, 6_800_000);
 
-        // Severe loss bypasses eval_interval cooldown and drops faster.
+        // Severe loss bypasses eval_interval cooldown and drops faster (0.75x).
         let b2 = abr
             .observe(NetworkSample {
                 now: t0 + Duration::from_millis(200),
                 rtt_ms: Some(12.0),
-                dropped_frames_delta: 3,
-                pli_requests_delta: 2,
+                dropped_frames_delta: 5,
+                pli_requests_delta: 3,
                 audio_underruns_delta: 0,
             })
             .expect("immediate severe decrease");
         assert!(b2 < b1);
 
-        for i in 1..=10u64 {
+        for i in 1..=20u64 {
             let _ = abr.observe(NetworkSample {
                 now: t0 + Duration::from_secs(i),
                 rtt_ms: Some(12.0),
-                dropped_frames_delta: 1,
-                pli_requests_delta: 1,
+                dropped_frames_delta: 2,
+                pli_requests_delta: 2,
                 audio_underruns_delta: 0,
             });
         }
@@ -255,39 +256,37 @@ mod tests {
             None
         );
 
-        // 50 ms RTT (+40 ms spike >= 35 ms threshold) -> decrease to 3.0 Mbps.
+        // 75 ms RTT (+65 ms spike >= 60 ms threshold) -> decrease to 3.4 Mbps.
         let decreased = abr.observe(NetworkSample {
             now: t0 + Duration::from_secs(1),
-            rtt_ms: Some(50.0),
+            rtt_ms: Some(75.0),
             dropped_frames_delta: 0,
             pli_requests_delta: 0,
             audio_underruns_delta: 0,
         });
-        assert_eq!(decreased, Some(3_000_000));
+        assert_eq!(decreased, Some(3_400_000));
 
-        // 2 healthy intervals are not enough yet (requires 3).
-        for step in 2..=3u64 {
-            assert_eq!(
-                abr.observe(NetworkSample {
-                    now: t0 + Duration::from_secs(step),
-                    rtt_ms: Some(11.0),
-                    dropped_frames_delta: 0,
-                    pli_requests_delta: 0,
-                    audio_underruns_delta: 0,
-                }),
-                None
-            );
-        }
+        // 1 healthy interval is not enough yet (requires 2).
+        assert_eq!(
+            abr.observe(NetworkSample {
+                now: t0 + Duration::from_secs(2),
+                rtt_ms: Some(11.0),
+                dropped_frames_delta: 0,
+                pli_requests_delta: 0,
+                audio_underruns_delta: 0,
+            }),
+            None
+        );
 
-        // 3rd healthy interval increases by +500 kbps -> 3.5 Mbps.
+        // 2nd healthy interval increases by +500 kbps -> 3.9 Mbps.
         let increased = abr.observe(NetworkSample {
-            now: t0 + Duration::from_secs(4),
+            now: t0 + Duration::from_secs(3),
             rtt_ms: Some(11.0),
             dropped_frames_delta: 0,
             pli_requests_delta: 0,
             audio_underruns_delta: 0,
         });
-        assert_eq!(increased, Some(3_500_000));
+        assert_eq!(increased, Some(3_900_000));
         assert_eq!(abr.stats().decreases, 1);
         assert_eq!(abr.stats().increases, 1);
     }
@@ -305,12 +304,12 @@ mod tests {
             audio_underruns_delta: 0,
         });
 
-        // +22 ms spike (< 35 ms backoff, >= 17.5 ms hold threshold) must hold steady.
+        // +40 ms spike (< 60 ms backoff, >= 30 ms hold threshold) must hold steady.
         for i in 1..=5u64 {
             assert_eq!(
                 abr.observe(NetworkSample {
                     now: t0 + Duration::from_secs(i),
-                    rtt_ms: Some(37.0),
+                    rtt_ms: Some(55.0),
                     dropped_frames_delta: 0,
                     pli_requests_delta: 0,
                     audio_underruns_delta: 0,
@@ -321,5 +320,45 @@ mod tests {
         assert_eq!(abr.stats().current_bitrate_bps, 6_000_000);
         assert_eq!(abr.stats().decreases, 0);
         assert_eq!(abr.stats().increases, 0);
+    }
+
+    #[test]
+    fn audio_underruns_alone_do_not_drop_video_bitrate() {
+        let mut abr = AbrController::new(AbrConfig::for_target(25_000_000));
+        let t0 = Instant::now();
+
+        for i in 0..=10u64 {
+            assert_eq!(
+                abr.observe(NetworkSample {
+                    now: t0 + Duration::from_secs(i),
+                    rtt_ms: Some(25.0),
+                    dropped_frames_delta: 0,
+                    pli_requests_delta: 0,
+                    audio_underruns_delta: 5,
+                }),
+                None
+            );
+        }
+        assert_eq!(abr.stats().current_bitrate_bps, 25_000_000);
+        assert_eq!(abr.stats().decreases, 0);
+    }
+
+    #[test]
+    fn single_transient_frame_drop_holds_steady_without_slashing_bitrate() {
+        let mut abr = AbrController::new(AbrConfig::for_target(25_000_000));
+        let t0 = Instant::now();
+
+        assert_eq!(
+            abr.observe(NetworkSample {
+                now: t0,
+                rtt_ms: Some(20.0),
+                dropped_frames_delta: 1,
+                pli_requests_delta: 1,
+                audio_underruns_delta: 0,
+            }),
+            None
+        );
+        assert_eq!(abr.stats().current_bitrate_bps, 25_000_000);
+        assert_eq!(abr.stats().decreases, 0);
     }
 }

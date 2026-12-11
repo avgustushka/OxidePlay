@@ -88,6 +88,33 @@ impl PeerTransport {
         Ok(count)
     }
 
+    /// Fragments and sends an encoded video frame with micro-pacing on large IDR keyframes
+    /// so bursting 100+ UDP datagrams does not overflow VPN/router socket queues.
+    pub async fn send_video_frame_paced(
+        &self,
+        frame_id: u32,
+        pts_us: u64,
+        is_keyframe: bool,
+        data: &[u8],
+    ) -> Result<usize, NetError> {
+        let mtu = self.max_datagram_bytes().saturating_sub(1);
+        let chunks = fragment_frame(frame_id, pts_us, is_keyframe, VideoCodec::H264, data, mtu)?;
+        let count = chunks.len();
+        let pace_batches = count > 24;
+        for (idx, chunk) in chunks.into_iter().enumerate() {
+            let mut dgram = Vec::with_capacity(1 + chunk.len());
+            dgram.push(DGRAM_TYPE_VIDEO);
+            dgram.extend_from_slice(&chunk);
+            self.conn
+                .send_datagram(Bytes::from(dgram))
+                .map_err(|e| NetError::Transport(e.to_string()))?;
+            if pace_batches && (idx + 1) % 12 == 0 && (idx + 1) < count {
+                tokio::time::sleep(Duration::from_micros(250)).await;
+            }
+        }
+        Ok(count)
+    }
+
     /// Sends a single encoded audio packet as an unreliable QUIC datagram.
     pub fn send_audio_packet(
         &self,

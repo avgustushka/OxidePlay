@@ -258,8 +258,9 @@ fn main() -> Result<()> {
         .with_writer(tee_maker)
         .with_ansi(false)
         .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+                tracing_subscriber::EnvFilter::new("info,wgpu_hal=error,wgpu_core=warn,naga=warn")
+            }),
         )
         .init();
 

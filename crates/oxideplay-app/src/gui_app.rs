@@ -396,6 +396,34 @@ impl LauncherState {
                             self.preset = QualityPreset::Custom;
                         }
                     }
+
+                    ui.add_space(14.0);
+                    ui.label(egui::RichText::new("Разрешение").color(TEXT_SECONDARY));
+                    for (label, dims) in [
+                        ("720p", Some((1280u32, 720u32))),
+                        ("1080p", Some((1920u32, 1080u32))),
+                        ("Родное", None),
+                    ] {
+                        let selected = match dims {
+                            Some((w, h)) => {
+                                self.custom_width == Some(w) && self.custom_height == Some(h)
+                            }
+                            None => self.custom_width.is_none() && self.custom_height.is_none(),
+                        };
+                        if ui.selectable_label(selected, label).clicked() {
+                            match dims {
+                                Some((w, h)) => {
+                                    self.custom_width = Some(w);
+                                    self.custom_height = Some(h);
+                                }
+                                None => {
+                                    self.custom_width = None;
+                                    self.custom_height = None;
+                                }
+                            }
+                            self.preset = QualityPreset::Custom;
+                        }
+                    }
                 });
 
                 ui.add_space(8.0);
@@ -907,6 +935,8 @@ struct GuiWindowApp {
     launcher: LauncherState,
     mode: AppMode,
     interaction: StreamInteraction,
+    window_focused: bool,
+    window_minimized: bool,
     last_redraw: Instant,
     last_title_update: Instant,
 }
@@ -991,7 +1021,12 @@ impl ApplicationHandler for GuiWindowApp {
             return;
         }
 
+        if let WindowEvent::Focused(focused) = &event {
+            self.window_focused = *focused;
+        }
+
         if let WindowEvent::Resized(new_size) = &event {
+            self.window_minimized = new_size.width == 0 || new_size.height == 0;
             if let Some(gpu) = &mut self.gpu {
                 gpu.resize(new_size.width, new_size.height);
             }
@@ -1029,20 +1064,23 @@ impl ApplicationHandler for GuiWindowApp {
             self.last_redraw = Instant::now();
             match &mut self.mode {
                 AppMode::Launcher => {
-                    if let (Some(gpu), Some(egui_st)) = (&mut self.gpu, &mut self.egui_state) {
-                        let launcher = &mut self.launcher;
-                        let full_out = egui_st.run(&win, |ctx| {
-                            launcher.render_ui(ctx);
-                        });
-                        let ppp = full_out.pixels_per_point;
-                        let paint_jobs = egui_st.ctx.tessellate(full_out.shapes, ppp);
-                        let egui_in = EguiRenderInput {
-                            paint_jobs: &paint_jobs,
-                            textures_delta: &full_out.textures_delta,
-                            pixels_per_point: ppp,
-                        };
-                        if let Err(err) = gpu.render_frame(false, Some(egui_in)) {
-                            error!(error = %err, "Launcher render error");
+                    let minimized = self.window_minimized || win.is_minimized().unwrap_or(false);
+                    if !minimized {
+                        if let (Some(gpu), Some(egui_st)) = (&mut self.gpu, &mut self.egui_state) {
+                            let launcher = &mut self.launcher;
+                            let full_out = egui_st.run(&win, |ctx| {
+                                launcher.render_ui(ctx);
+                            });
+                            let ppp = full_out.pixels_per_point;
+                            let paint_jobs = egui_st.ctx.tessellate(full_out.shapes, ppp);
+                            let egui_in = EguiRenderInput {
+                                paint_jobs: &paint_jobs,
+                                textures_delta: &full_out.textures_delta,
+                                pixels_per_point: ppp,
+                            };
+                            if let Err(err) = gpu.render_frame(false, Some(egui_in)) {
+                                error!(error = %err, "Launcher render error");
+                            }
                         }
                     }
                 }
@@ -1185,11 +1223,16 @@ impl ApplicationHandler for GuiWindowApp {
         };
         match &self.mode {
             AppMode::Launcher => {
-                event_loop.set_control_flow(ControlFlow::WaitUntil(
-                    Instant::now() + Duration::from_millis(33),
-                ));
-                if self.last_redraw.elapsed() >= Duration::from_millis(30)
-                    || self.launcher.client_conn.is_some()
+                let minimized = self.window_minimized || win.is_minimized().unwrap_or(false);
+                let interval = if minimized || !self.window_focused {
+                    Duration::from_millis(250)
+                } else {
+                    Duration::from_millis(33)
+                };
+                event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now() + interval));
+                if !minimized
+                    && (self.last_redraw.elapsed() >= interval
+                        || self.launcher.client_conn.is_some())
                 {
                     win.request_redraw();
                 }
@@ -1228,6 +1271,8 @@ pub fn run_gui(render_opts: RenderOptions) -> Result<()> {
         launcher,
         mode: AppMode::Launcher,
         interaction: StreamInteraction::new(true, render_opts.hide_hints),
+        window_focused: true,
+        window_minimized: false,
         last_redraw: Instant::now(),
         last_title_update: Instant::now(),
     };
