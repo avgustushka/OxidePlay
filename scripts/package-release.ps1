@@ -1,6 +1,6 @@
 param(
     [switch]$SkipBuild,
-    [string]$Version = "0.1.0"
+    [string]$Version = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -9,6 +9,15 @@ $RepoRoot = Split-Path -Parent $PSScriptRoot
 Push-Location $RepoRoot
 
 try {
+    if ([string]::IsNullOrWhiteSpace($Version)) {
+        $CargoTomlPath = Join-Path $RepoRoot "Cargo.toml"
+        $CargoToml = Get-Content -Path $CargoTomlPath -Raw
+        if ($CargoToml -match '(?m)^version\s*=\s*"([^"]+)"') {
+            $Version = $Matches[1].Trim()
+        } else {
+            throw "Failed to detect workspace version from $CargoTomlPath"
+        }
+    }
     if (-not $SkipBuild) {
         $CargoBin = Join-Path $env:USERPROFILE ".cargo\bin"
         if (Test-Path $CargoBin) {

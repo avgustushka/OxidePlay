@@ -1,8 +1,8 @@
 #include <winver.h>
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION     0,1,0,0
-PRODUCTVERSION  0,1,0,0
+FILEVERSION     0,1,1,0
+PRODUCTVERSION  0,1,1,0
 FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
 FILEFLAGS       0x0L
 FILEOS          VOS_NT_WINDOWS32
@@ -15,11 +15,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "OxidePlay Contributors"
             VALUE "FileDescription",  "OxidePlay - Native Rust P2P Game Streaming"
-            VALUE "FileVersion",      "0.1.0"
+            VALUE "FileVersion",      "0.1.1"
             VALUE "InternalName",     "oxideplay"
             VALUE "OriginalFilename", "oxideplay.exe"
             VALUE "ProductName",      "OxidePlay"
-            VALUE "ProductVersion",   "0.1.0"
+            VALUE "ProductVersion",   "0.1.1"
         END
     END
     BLOCK "VarFileInfo"

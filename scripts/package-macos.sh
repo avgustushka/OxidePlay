@@ -2,7 +2,7 @@
 set -euo pipefail
 
 SKIP_BUILD=0
-VERSION="0.1.0"
+VERSION=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -23,6 +23,14 @@ done
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
+
+if [[ -z "$VERSION" ]]; then
+  VERSION="$(awk -F'"' '/^version[[:space:]]*=[[:space:]]*"/ { print $2; exit }' "$REPO_ROOT/Cargo.toml")"
+  if [[ -z "$VERSION" ]]; then
+    echo "Failed to detect workspace version from $REPO_ROOT/Cargo.toml" >&2
+    exit 1
+  fi
+fi
 
 if [[ "$SKIP_BUILD" -eq 0 ]]; then
   echo "Building OxidePlay release binary for macOS..."
