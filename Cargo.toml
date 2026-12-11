@@ -31,7 +31,7 @@ egui = "0.31"
 egui-wgpu = "0.31"
 egui-winit = "0.31"
 gilrs = "0.11"
-iroh = { version = "1", default-features = false, features = ["tls-ring"] }
+iroh = { version = "1", default-features = false, features = ["tls-ring-ml-kem", "portmapper"] }
 pollster = "0.4"
 rand = "0.9"
 rusty-opus = "1"

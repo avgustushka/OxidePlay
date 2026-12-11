@@ -19,7 +19,7 @@ use oxideplay_input::{
 };
 use oxideplay_net::{
     format_pin, generate_pin, parse_pin, ApprovalPolicy, ClientEndpoint, HostEndpoint,
-    IncomingDatagram, NetConfig, NetRelayMode, PeerTransport,
+    IncomingDatagram, NetConfig, NetRelayMode, PeerTransport, TicketNetInfo,
 };
 use oxideplay_proto::{
     AbrConfig, AbrController, AbrStats, AudioCodec, AudioConfig, AudioPacketHeader, ControlMsg,
@@ -267,9 +267,20 @@ pub fn run_host(opts: HostOptions) -> Result<()> {
     } else {
         InputPermissions::all()
     };
+    let net_info = host.net_info();
     let audio_cfg = build_audio_config(opts.audio_enabled, opts.audio_bitrate);
 
     println!("\n=== OxidePlay Хост готов ===");
+    println!(
+        "Доступ   : {}",
+        if net_info.relay_url.is_some() {
+            "Интернет (Relay + P2P)".to_string()
+        } else if net_info.has_public_ip {
+            "Прямой внешний IP (UPnP/NAT)".to_string()
+        } else {
+            format!("Только LAN/VPN (IP: {})", net_info.direct_ips.join(", "))
+        }
+    );
     println!(
         "Поток    : {}x{} @ {} FPS ({:.2} Мбит/с)",
         enc_w,
@@ -386,7 +397,7 @@ pub fn run_client(opts: ClientOptions) -> Result<()> {
         .context("create tokio runtime")?;
 
     let client = rt
-        .block_on(ClientEndpoint::bind(net_cfg))
+        .block_on(ClientEndpoint::bind_for_ticket(net_cfg, &opts.ticket))
         .context("bind client endpoint")?;
     let session = rt
         .block_on(client.connect(&opts.ticket, pin, opts.name))
@@ -1587,6 +1598,7 @@ pub struct HostStatusSnapshot {
     pub state: HostGuiState,
     pub pin: String,
     pub ticket: String,
+    pub net_info: Option<TicketNetInfo>,
 }
 
 struct SharedApprovalGate {
@@ -1653,6 +1665,7 @@ impl HostControllerHandle {
             state: HostGuiState::Starting,
             pin: String::new(),
             ticket: String::new(),
+            net_info: None,
         }));
         let approval_gate = Arc::new(SharedApprovalGate::new());
         let perm_tx = Arc::new(Mutex::new(None));
@@ -1705,6 +1718,7 @@ impl HostControllerHandle {
                 state: HostGuiState::Stopped,
                 pin: String::new(),
                 ticket: String::new(),
+                net_info: None,
             })
     }
 
@@ -1799,10 +1813,12 @@ fn run_gui_host_worker(
         .block_on(HostEndpoint::bind(net_cfg))
         .context("bind host endpoint")?;
     let ticket = host.ticket().context("encode host ticket")?;
+    let net_info = host.net_info();
 
     if let Ok(mut st) = status.lock() {
         st.pin = format_pin(&pin);
         st.ticket = ticket;
+        st.net_info = Some(net_info);
         st.state = HostGuiState::WaitingForPeer;
     }
 
@@ -2023,7 +2039,7 @@ fn connect_client_for_gui(
         .context("Ошибка создания сетевого потока")?;
 
     let client = rt
-        .block_on(ClientEndpoint::bind(net_cfg))
+        .block_on(ClientEndpoint::bind_for_ticket(net_cfg, &opts.ticket))
         .context("Ошибка запуска сетевого узла")?;
     if cancel_flag.load(Ordering::Acquire) {
         rt.block_on(client.close());

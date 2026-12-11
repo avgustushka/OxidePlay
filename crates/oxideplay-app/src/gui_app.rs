@@ -534,6 +534,42 @@ impl LauncherState {
                             self.mark_copied("Тикет скопирован");
                         }
                     });
+
+                    if let Some(ref net) = st.net_info {
+                        ui.add_space(6.0);
+                        if net.relay_url.is_some() {
+                            theme::status_badge(ui, "Доступ: Интернет (Relay + P2P)", SUCCESS);
+                        } else if net.has_public_ip {
+                            theme::status_badge(ui, "Доступ: Прямой внешний IP (UPnP/NAT)", SUCCESS);
+                        } else {
+                            egui::Frame::new()
+                                .fill(egui::Color32::from_rgba_unmultiplied(245, 158, 11, 22))
+                                .stroke(egui::Stroke::new(1.0_f32, WARNING))
+                                .corner_radius(egui::CornerRadius::same(8))
+                                .inner_margin(10)
+                                .show(ui, |ui| {
+                                    let ips = if net.direct_ips.is_empty() {
+                                        "нет".to_string()
+                                    } else {
+                                        net.direct_ips.join(", ")
+                                    };
+                                    ui.label(
+                                        egui::RichText::new(format!(
+                                            "Публичный Relay недоступен (возможно, заблокирован провайдером). Тикет содержит только локальные/VPN адреса: {ips}"
+                                        ))
+                                        .color(WARNING)
+                                        .size(12.0),
+                                    );
+                                    ui.label(
+                                        egui::RichText::new(
+                                            "Для подключения через интернет подключите обоим ПК общую сеть Radmin VPN / ZeroTier или укажите свой Relay URL в Настройках.",
+                                        )
+                                        .color(TEXT_SECONDARY)
+                                        .size(11.5),
+                                    );
+                                });
+                        }
+                    }
                 }
 
                 if let HostGuiState::PendingApproval { ref client_name } = st.state {
@@ -783,6 +819,18 @@ impl LauncherState {
                 &mut self.hide_hints,
                 "Скрыть подсказки клавиш в интерфейсе, HUD и заголовке окна",
             );
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                let log_dir = crate::log_dir_path();
+                ui.label(
+                    egui::RichText::new(format!("Логи сессии: {}", log_dir.display()))
+                        .color(TEXT_MUTED)
+                        .size(11.5),
+                );
+                if theme::secondary_button(ui, "Открыть папку логов").clicked() {
+                    open_log_directory(&log_dir);
+                }
+            });
         });
 
         if !self.hide_hints {
@@ -816,6 +864,14 @@ impl LauncherState {
             });
         }
     }
+}
+
+fn open_log_directory(dir: &std::path::Path) {
+    let _ = std::fs::create_dir_all(dir);
+    #[cfg(windows)]
+    let _ = std::process::Command::new("explorer").arg(dir).spawn();
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg(dir).spawn();
 }
 
 fn nav_pill(ui: &mut egui::Ui, current: &mut GuiTab, target: GuiTab, label: &str) {

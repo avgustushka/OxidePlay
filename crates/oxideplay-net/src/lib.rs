@@ -4,7 +4,8 @@ pub mod ticket;
 pub mod transport;
 
 pub use ticket::{
-    constant_time_eq_pin, decode_ticket, encode_ticket, format_pin, generate_pin, parse_pin,
+    constant_time_eq_pin, decode_ticket, encode_ticket, format_pin, generate_pin, inspect_ticket,
+    parse_pin, TicketNetInfo,
 };
 pub use transport::{
     ApprovalCallback, ApprovalPolicy, ClientEndpoint, ClientSession, HostEndpoint, HostSession,

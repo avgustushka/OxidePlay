@@ -1,6 +1,8 @@
 //! `iroh` P2P QUIC transport: Host/Client endpoints, PIN handshake, datagrams, and control stream.
 
-use crate::ticket::{constant_time_eq_pin, decode_ticket, encode_ticket};
+use crate::ticket::{
+    constant_time_eq_pin, decode_ticket, encode_ticket, inspect_endpoint_addr, TicketNetInfo,
+};
 use crate::NetError;
 use bytes::Bytes;
 use iroh::endpoint::{presets, Connection, RecvStream, SendStream};
@@ -20,7 +22,7 @@ use tracing::{debug, info, warn};
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const APPROVAL_WAIT_TIMEOUT: Duration = Duration::from_secs(60);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
-const ONLINE_WAIT_TIMEOUT: Duration = Duration::from_secs(10);
+const ONLINE_WAIT_TIMEOUT: Duration = Duration::from_secs(6);
 
 /// Relay configuration for `iroh` P2P endpoints.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -224,6 +226,11 @@ impl HostEndpoint {
         encode_ticket(&self.endpoint.addr())
     }
 
+    /// Inspects the addresses/relay registered on this host endpoint.
+    pub fn net_info(&self) -> TicketNetInfo {
+        inspect_endpoint_addr(&self.endpoint.addr())
+    }
+
     /// Waits for an incoming client connection, verifies the protocol version + 6-digit PIN,
     /// and applies `approval` to determine granted input permissions.
     pub async fn accept_peer(
@@ -350,6 +357,24 @@ impl ClientEndpoint {
         Ok(Self { endpoint })
     }
 
+    /// Binds a client endpoint tuned for the target room ticket: skips waiting on public relays
+    /// when `NetRelayMode::Default` is active and the ticket advertises direct IPs without a relay.
+    pub async fn bind_for_ticket(config: NetConfig, ticket: &str) -> Result<Self, NetError> {
+        let addr = decode_ticket(ticket)?;
+        let ticket_info = inspect_endpoint_addr(&addr);
+        let effective_cfg = if matches!(config.relay_mode, NetRelayMode::Default)
+            && ticket_info.relay_url.is_none()
+        {
+            info!("Ticket has direct IPs only (no relay); skipping public relay registration wait");
+            NetConfig {
+                relay_mode: NetRelayMode::Disabled,
+            }
+        } else {
+            config
+        };
+        Self::bind(effective_cfg).await
+    }
+
     /// Connects to a host using its room ticket and 6-digit PIN.
     pub async fn connect(
         &self,
@@ -360,7 +385,11 @@ impl ClientEndpoint {
         let addr = decode_ticket(ticket)?;
         let conn = tokio::time::timeout(CONNECT_TIMEOUT, self.endpoint.connect(addr, OXIDEPLAY_ALPN))
             .await
-            .map_err(|_| NetError::Timeout("QUIC connect"))?
+            .map_err(|_| {
+                NetError::Timeout(
+                    "QUIC connect (15с): хост недоступен — если Relay заблокирован провайдером, используйте общую сеть Radmin VPN / LAN и проверьте Брандмауэр Windows",
+                )
+            })?
             .map_err(|e| NetError::Transport(e.to_string()))?;
 
         let (mut tx, mut rx) = tokio::time::timeout(HANDSHAKE_TIMEOUT, conn.open_bi())

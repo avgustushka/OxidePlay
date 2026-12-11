@@ -19,11 +19,87 @@ use oxideplay_codec::{
 };
 use oxideplay_proto::{InputPermissions, PipelineStats, StageTimings, StatsSnapshot, VideoConfig};
 use session::{ClientOptions, HostOptions, P2pBenchmarkOptions};
+use std::fs::{self, File, OpenOptions};
+use std::io::Write;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 use tracing::{error, info};
+use tracing_subscriber::fmt::MakeWriter;
+
+/// Directory where OxidePlay persists `oxideplay.log` diagnostics.
+pub fn log_dir_path() -> PathBuf {
+    #[cfg(windows)]
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        return PathBuf::from(local).join("OxidePlay");
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(home) = std::env::var_os("HOME") {
+        return PathBuf::from(home).join("Library/Logs/OxidePlay");
+    }
+    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+}
+
+#[derive(Clone)]
+struct LogTeeMaker {
+    file: Option<Arc<Mutex<File>>>,
+}
+
+struct LogTeeWriter {
+    file: Option<Arc<Mutex<File>>>,
+}
+
+impl<'a> MakeWriter<'a> for LogTeeMaker {
+    type Writer = LogTeeWriter;
+
+    fn make_writer(&'a self) -> Self::Writer {
+        LogTeeWriter {
+            file: self.file.clone(),
+        }
+    }
+}
+
+impl Write for LogTeeWriter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let _ = std::io::stderr().write_all(buf);
+        if let Some(ref f) = self.file {
+            if let Ok(mut guard) = f.lock() {
+                let _ = guard.write_all(buf);
+            }
+        }
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        let _ = std::io::stderr().flush();
+        if let Some(ref f) = self.file {
+            if let Ok(mut guard) = f.lock() {
+                let _ = guard.flush();
+            }
+        }
+        Ok(())
+    }
+}
+
+fn open_persistent_log_file() -> Option<Arc<Mutex<File>>> {
+    let dir = log_dir_path();
+    fs::create_dir_all(&dir).ok()?;
+    let active = dir.join("oxideplay.log");
+    let prev = dir.join("oxideplay.prev.log");
+    if active.exists() {
+        let _ = fs::remove_file(&prev);
+        let _ = fs::rename(&active, &prev);
+    }
+    let file = OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .open(active)
+        .ok()?;
+    Some(Arc::new(Mutex::new(file)))
+}
 
 #[derive(Debug, Parser)]
 #[command(
@@ -176,7 +252,11 @@ struct LoopbackMeta {
 }
 
 fn main() -> Result<()> {
+    let log_file = open_persistent_log_file();
+    let tee_maker = LogTeeMaker { file: log_file };
     tracing_subscriber::fmt()
+        .with_writer(tee_maker)
+        .with_ansi(false)
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
                 .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
